@@ -166,6 +166,8 @@ def get_video_info(bvid):
     v = d["data"]
     pages = v.get("pages") or []
     first = pages[0] if pages else {}
+    staff = [{"name": s.get("name"), "title": s.get("title")}
+             for s in (v.get("staff") or [])]
     return {
         "bvid": v["bvid"],
         "aid": v["aid"],
@@ -173,6 +175,7 @@ def get_video_info(bvid):
         "title": v["title"],
         "duration": v["duration"],
         "owner": v["owner"]["name"],
+        "staff": staff,
         "desc": (v.get("desc") or "")[:300],
         "pubdate": v.get("pubdate"),
         "play": (v.get("stat") or {}).get("view"),
@@ -201,6 +204,25 @@ def search_videos(keyword, top=5):
     return out
 
 
+def _parse_duration(d):
+    """B站搜索结果的时长（"MM:SS" / "HH:MM:SS" / 秒）转秒数；无法解析返回 None。"""
+    if isinstance(d, (int, float)):
+        return float(d)
+    s = str(d).strip()
+    if not s:
+        return None
+    parts = s.split(":")
+    try:
+        if len(parts) == 1:
+            return float(parts[0])
+        secs = 0.0
+        for x in parts:
+            secs = secs * 60 + float(x)
+        return secs
+    except (ValueError, TypeError):
+        return None
+
+
 def pick_best(videos, keyword, expect_duration=None, author=None):
     """对搜索结果打分：标题相似度 > 时长接近 > UP主匹配 > 播放量。"""
     from difflib import SequenceMatcher
@@ -217,7 +239,9 @@ def pick_best(videos, keyword, expect_duration=None, author=None):
             sim += 0.5
         score = sim * 100.0
         if expect_duration and v.get("duration"):
-            score -= min(20.0, abs(v["duration"] - expect_duration) / 60.0)
+            dur = _parse_duration(v["duration"])
+            if dur is not None:
+                score -= min(20.0, abs(dur - float(expect_duration)) / 60.0)
         if author and v.get("author") and author in v["author"]:
             score += 10.0
         if v.get("play"):
@@ -323,24 +347,28 @@ def download_stream(url, out_path):
 
 # ---------------- CLI ----------------
 def main():
-    ap = argparse.ArgumentParser(description="B站 API 工具")
+    ap = argparse.ArgumentParser(description="B站 API 工具", allow_abbrev=False)
     ap.add_argument("--cookies", help="Netscape cookies.txt 路径")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("locate", help="BV 号精确取信息")
+    p.add_argument("--cookies", help="Netscape cookies.txt 路径")
     p.add_argument("--bvid", required=True)
 
     p = sub.add_parser("search", help="标题搜索")
+    p.add_argument("--cookies", help="Netscape cookies.txt 路径")
     p.add_argument("keyword")
     p.add_argument("--top", type=int, default=5)
 
     p = sub.add_parser("pick", help="对 search 结果打分")
+    p.add_argument("--cookies", help="Netscape cookies.txt 路径")
     p.add_argument("--keyword", required=True)
     p.add_argument("--expect-duration", type=int)
     p.add_argument("--author")
     p.add_argument("--top", type=int, default=5)
 
     p = sub.add_parser("prepare", help="一步获取总结素材包（视频信息+分P列表+字幕）")
+    p.add_argument("--cookies", help="Netscape cookies.txt 路径")
     p.add_argument("--bvid", required=True)
     p.add_argument("--pid", type=int, help="指定第几个分P（默认第一P）")
     p.add_argument("--cookies-from-browser", help="chrome 或 chrome::<用户数据目录>")
@@ -380,7 +408,9 @@ def main():
         out = {
             "bvid": args.bvid, "aid": aid, "cid": cid,
             "title": v["title"], "duration": v["duration"],
-            "owner": v["owner"]["name"], "desc": (v.get("desc") or "")[:300],
+            "owner": v["owner"]["name"],
+            "staff": [{"name": s.get("name"), "title": s.get("title")} for s in (v.get("staff") or [])],
+            "desc": (v.get("desc") or "")[:300],
             "pubdate": v.get("pubdate"), "play": (v.get("stat") or {}).get("view"),
             "page_count": v.get("videos"), "multi_p": len(pages) > 1,
             "pid": sel["page"], "pid_title": sel["title"], "pid_duration": sel["duration"],
