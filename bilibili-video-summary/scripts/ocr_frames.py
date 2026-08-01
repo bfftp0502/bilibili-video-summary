@@ -13,6 +13,9 @@ import json
 import os
 import subprocess
 import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "config.json")
@@ -118,6 +121,8 @@ def main():
         result = json.load(f)
     if args.text:
         lines = aggregate(result.get("frames", {}))
+        if args.text and os.path.dirname(os.path.abspath(args.text)):
+            os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
         with open(args.text, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
     print(json.dumps({

@@ -26,6 +26,9 @@ import urllib.parse
 import urllib.request
 
 import websocket  # websocket-client
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 CC_SELECTORS = [
     ".bpx-player-ctrl-cc",
@@ -196,6 +199,10 @@ def extract_subtitles_by_seek(cdp, duration, out_path, step=2.0):
                 lines.append({"time": round(t, 1), "content": txt})
             last = txt
         t += step
+    if out_path and os.path.dirname(os.path.abspath(out_path)):
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    if out_path and os.path.dirname(os.path.abspath(out_path)):
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(x["content"] for x in lines))
     return lines, len(lines) > 0
@@ -305,6 +312,8 @@ def main():
                 result["mode"] = "performance_json"
                 result["ok"] = len(lines) > 0
                 if lines:
+                    if args.out and os.path.dirname(os.path.abspath(args.out)):
+                        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                     with open(args.out, "w", encoding="utf-8") as f:
                         f.write("\n".join(lines))
             result["lines"] = len(lines)
@@ -331,9 +340,13 @@ def main():
                     pass
                 time.sleep(2)
             if ok:
+                if args.out and os.path.dirname(os.path.abspath(args.out)):
+                    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                 with open(args.out, "w", encoding="utf-8") as f:
                     json.dump(body, f, ensure_ascii=False, indent=1)
                 if args.text:
+                    if args.text and os.path.dirname(os.path.abspath(args.text)):
+                        os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
                     with open(args.text, "w", encoding="utf-8") as f:
                         for it in body:
                             f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")

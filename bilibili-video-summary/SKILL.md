@@ -26,6 +26,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 1. 若 `scripts/config.json` 不存在 → 运行 `python scripts/setup.py` 自动生成（从 `config.example.json` 复制并探测本机 ffmpeg / yt-dlp / OCR / work_dir 路径；纯检查，不安装任何东西）。
 2. 运行 `python scripts/setup.py` 检查依赖；**依赖缺失时先询问用户是否需要安装**，用户同意后运行 `python scripts/setup.py --install-missing --yes` 自动安装（pip 依赖 / ffmpeg / RapidOCR venv），装完自动写回 `config.json`。
 3. `python scripts/chrome_cdp.py probe`（或直接请求 `http://127.0.0.1:9222/json/version`）探测 Chrome 9222 是否可用。
+4. `work_dir` 可写性：受限环境（沙箱）若 `config.json` 的 `work_dir` 不可写（报 Permission denied / 无法创建目录）→ 先确认当前会话可写目录（如 `%USERPROFILE%\Documents\Codex\...`），用 `--out` / `--work-dir` 临时覆盖，不要用失败试错。
 
 ## 工作流
 
@@ -101,13 +102,14 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
   - 详细笔记：结构化完整笔记（可含小节标题）
   - 观点提取：作者论点、论据、态度
 - **轻量自校验（生成后必做，防幻觉）**：把总结中的关键事实句（时间线、数字、结论、引用）对照已到手的字幕/OCR 文本逐条核验：有依据的保留（可附时间戳）；无依据或与原文冲突的修正/删除，不得编造；全部核验完再输出最终版。若用户赶时间可跳过，但需说明「未做自校验」。
-- 输出后按 Step 3 规则处理保存问题。
+- **清理与输出顺序**：总结文本生成并自校验完成后，**先执行 Step 7 清理临时文件，再向用户输出最终 Markdown**（含 Step 3 的保存询问）。
 
-### Step 7 清理临时文件（总结输出后必做）
-- 总结交付（含保存询问）后，执行 `python scripts/cleanup.py --bvid BVxxx`，
+### Step 7 清理临时文件（输出最终总结前必做）
+- 总结文本已生成并自校验完成后、**向用户输出最终总结之前**，执行 `python scripts/cleanup.py --bvid BVxxx`，
   删除 `<work_dir>/BVxxx` 下的下载视频、帧图、OCR/字幕中间结果，避免磁盘占用。
 - 脚本仅删除 work_dir 的直接子目录并校验路径；若用户稍后要用其他总结方法重跑，
   重新抓取/下载即可（字幕直取分钟级、playurl 直连通常 10 秒内）。
+- 清理完成后，再向用户输出最终 Markdown 总结，并按 Step 3 处理保存询问。
 
 ## 脚本速查
 | 脚本 | 作用 |

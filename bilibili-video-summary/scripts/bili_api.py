@@ -22,6 +22,9 @@ import time
 import urllib.parse
 
 import requests
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -105,6 +108,10 @@ def load_browser_cookies(spec="chrome", save_path=None):
     if save_path:
         save_path = resolve_skill_path(save_path) or save_path
         os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        if save_path and os.path.dirname(os.path.abspath(save_path)):
+            os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        if save_path and os.path.dirname(os.path.abspath(save_path)):
+            os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
         with open(save_path, "w", encoding="utf-8", newline="") as f:
             f.write("# Netscape HTTP Cookie File\n")
             for c in jar:
@@ -397,9 +404,13 @@ def main():
             out["chosen"] = {k: chosen.get(k) for k in ("lan", "lan_doc", "ai_status")}
             out["lines"] = len(lines)
             if args.out:
+                if args.out and os.path.dirname(os.path.abspath(args.out)):
+                    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                 with open(args.out, "w", encoding="utf-8") as f:
                     json.dump(body, f, ensure_ascii=False, indent=1)
             if args.text:
+                if args.text and os.path.dirname(os.path.abspath(args.text)):
+                    os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
                 with open(args.text, "w", encoding="utf-8") as f:
                     for it in body:
                         f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")

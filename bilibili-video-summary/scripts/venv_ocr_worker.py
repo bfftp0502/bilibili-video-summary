@@ -11,6 +11,9 @@ import argparse
 import json
 import os
 import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
 def main():
@@ -49,6 +52,8 @@ def main():
             result["frames"][name] = []
             result["frames"][name + "_error"] = str(e)
 
+    if args.out and os.path.dirname(os.path.abspath(args.out)):
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False)
     print(f"OCR_DONE frames={len(result['frames'])} texts={result['total_texts']}")
