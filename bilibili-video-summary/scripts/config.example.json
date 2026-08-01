@@ -1,0 +1,14 @@
+﻿{
+  "ocr_python": "C:\\path\\to\\rapidocr\\venv\\Scripts\\python.exe",
+  "ffmpeg": "ffmpeg",
+  "yt_dlp": "yt-dlp",
+  "browser_debug_port": 9222,
+  "work_dir": "C:\\path\\to\\bili_summary_work",
+  "download_cookies_from": "chrome",
+  "long_video_threshold_seconds": 600,
+  "frame_interval_short": 10,
+  "frame_interval_long": 30,
+  "max_frames": 120,
+  "cookies_file": "data/cookies.txt",
+  "chrome_user_data_dir": ""
+}

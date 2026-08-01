@@ -1,0 +1,21 @@
+# 隐私：cookies.txt 是 B站 登录凭证，绝不提交
+data/cookies.txt
+data/*.txt
+
+# 本机配置（含绝对路径，首次使用前从 config.example.json 复制）
+scripts/config.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 运行时工作目录
+bili_summary_work/
+
+# setup.py 可能创建的 OCR 虚拟环境
+data/ocr-venv/
+
+# 其他
+.DS_Store
+Thumbs.db

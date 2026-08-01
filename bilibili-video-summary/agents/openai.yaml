@@ -1,0 +1,4 @@
+interface:
+  display_name: "B站视频总结"
+  short_description: "通过字幕或跳帧OCR总结B站视频内容，生成要点式总结"
+  default_prompt: "使用 $bilibili-video-summary 总结这个B站视频"
