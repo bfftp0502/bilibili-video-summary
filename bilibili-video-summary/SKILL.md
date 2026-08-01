@@ -7,7 +7,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 
 ## 概述
 给定 BV 号或视频标题，定位视频后优先抽取字幕；无字幕则跳帧 OCR。
-**字幕直取（AI字幕完整JSON）为主手段**：`prepare` 一步素材包（匿名 → cookies 静默 → 字幕接口直取整份 JSON）；拿不到再走 9222 CDP / chrome控制 pageAssets → DOM逐行兜底；
+**字幕直取（AI字幕完整JSON）为主手段**：`prepare` 一步素材包（匿名 → cookies 静默 → 字幕接口直取整份 JSON）；拿不到再走 9222 CDP / chrome控制 pageAssets → DOM逐行兜底（⚠️ 浏览器兜底为 **Codex 专属**集成，其他 agent/环境可用自身浏览器自动化方式替代）；
 字幕不可得或用户要求附加时，用**跳帧OCR**（API下载→抽帧 或 网页截帧）补充画面信息。
 最终按用户选择的总结语义生成 Markdown 总结（默认仅输出到对话，是否保存文件必须询问用户）。
 
@@ -77,7 +77,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
       - 用户选"仅字幕直取" → 直接 Step 6；
       - 用户选"字幕直取 + OCR补充" → 继续 Step 5 做 OCR 补充。
 
-2. **静默失败（无 cookies 可用 / 接口仍空）→ 才开 Chrome**（复用已登录账号，不新开无痕）：
+2. **静默失败（无 cookies 可用 / 接口仍空）→ 才开 Chrome**（复用已登录账号，不新开无痕）——⚠️ 本节为 **Codex 专属**（依赖其 chrome 控制 / computer-use 能力），其他 agent 可用自身浏览器自动化方式替代：
    - 有 9222：`python scripts/chrome_cdp.py subtitle-json --url "https://www.bilibili.com/video/BVxxx" --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
      → 页面上下文 fetch `x/v2/subtitle/web/view`（自动带登录 Cookie）→ aisubtitle CDN 完整 body。
    - 无 9222 → chrome 控制（control-chrome 技能）：

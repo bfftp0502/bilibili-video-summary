@@ -1,3 +1,5 @@
+# 本文件为 Codex 桌面端 UI 元数据（可选）：仅用于界面展示与提示词预填。
+# 其他 agent / 手动命令行不需要它；删除不影响任何功能。
 interface:
   display_name: "B站视频总结"
   short_description: "通过字幕或跳帧OCR总结B站视频内容，生成要点式总结"

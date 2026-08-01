@@ -117,6 +117,13 @@ bilibili-video-summary/
 - 🔒 隐私声明：仓库中**不含** `data/cookies.txt`、`scripts/config.json` 等本机凭据与路径（已被 `.gitignore` 排除）；使用时请按「使用要求 3」自行配置登录态，**切勿将个人凭据提交到任何仓库**；
 - 💡 意见与改进：欢迎通过 GitHub Issue / PR 交流（当前仓库为私有，公开后开放协作）。
 
+## 通用性说明（非 Codex 使用）
+
+- **核心能力是通用 Python CLI**：`scripts/` 下所有脚本不依赖任何 agent，可被任意程序/人直接调用；
+- **Skill 文档为业界标准格式**：`SKILL.md`（frontmatter + 工作流）与 Claude Code 等主流 agent 的 skill 格式兼容，拷贝到对应技能目录即可读取；
+- **浏览器兜底路径为 Codex 专属**：字幕静默直取失败后走 Chrome 的路径依赖 Codex 的 chrome 控制 / computer-use 能力；其他 agent 若有可用的浏览器自动化方式，可自行替代（见 `SKILL.md` Step 4）；
+- **`agents/openai.yaml` 是 Codex 界面元数据（可选）**：仅用于 Codex 桌面端技能卡片的显示名/简介/默认提示词，**其他 agent 不需要，删除不影响任何功能**。
+
 ## 隐私说明
 
 - `data/cookies.txt` 已被 `.gitignore` 排除，绝不提交；删除技能时随之删除；
