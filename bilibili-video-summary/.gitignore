@@ -1,0 +1,15 @@
+# 隐私：cookies.txt 是 B站 登录凭证，绝不提交
+cookies.txt
+data/cookies.txt
+data/*.txt
+
+# 本机配置
+scripts/config.json
+
+# Python
+__pycache__/
+*.pyc
+
+# 运行时工作目录 / OCR 虚拟环境
+bili_summary_work/
+ocr-venv/
