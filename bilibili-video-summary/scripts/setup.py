@@ -16,6 +16,7 @@ setup.py — bilibili-video-summary 环境检查与自动配置
 """
 
 import argparse
+import datetime
 import importlib.util
 import json
 import os
@@ -171,11 +172,56 @@ def default_work_dir():
     return os.path.join(os.path.dirname(SKILL_DIR), "bili_summary_work")
 
 
+def check_cookies(cfg):
+    """检查 cookies.txt 里的 B站 登录态（SESSDATA / bili_jct 是否有效）。返回 0=有效，1=无效。"""
+    rel = cfg.get("cookies_file") or "data/cookies.txt"
+    path = rel if os.path.isabs(rel) else os.path.join(SKILL_DIR, rel)
+    print("\n[cookies 检查] %s" % path)
+    if not os.path.isfile(path):
+        print("  - cookies 文件不存在（静默字幕直取不可用，将走匿名/Chrome 兜底）")
+        return 1
+    now = datetime.datetime.now().timestamp()
+    n = 0
+    sess = None
+    has_jct = False
+    for line in open(path, encoding="utf-8", errors="replace"):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 7:
+            continue
+        name, value = parts[5], parts[6]
+        try:
+            expires = int(parts[4])
+        except ValueError:
+            expires = 0
+        n += 1
+        if name == "SESSDATA":
+            sess = (expires, value[:6] + "..." if value else "")
+        elif name == "bili_jct":
+            has_jct = True
+    print("  - cookie 数量: %d" % n)
+    if sess:
+        exp = sess[0]
+        if exp and exp <= now:
+            print("  - SESSDATA 已过期（%s）" % datetime.datetime.fromtimestamp(exp).strftime("%Y-%m-%d %H:%M"))
+            print("  建议：用浏览器扩展重新导出已登录 B站 的 cookies.txt")
+            return 1
+        print("  - SESSDATA: 有效" + ("（%s 过期）" % datetime.datetime.fromtimestamp(exp).strftime("%Y-%m-%d") if exp else "（会话型）"))
+        print("  - bili_jct(csrf): %s" % ("存在" if has_jct else "缺失"))
+        return 0 if has_jct else 1
+    print("  - 未找到 SESSDATA（cookies 无效或格式不对）")
+    print("  建议：用 Get cookies.txt LOCALLY 扩展导出已登录 B站 的 cookies")
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser(description="bilibili-video-summary 环境检查与自动配置")
     ap.add_argument("--install-missing", action="store_true", help="缺失依赖时询问并安装")
     ap.add_argument("--yes", action="store_true", help="配合 --install-missing：跳过逐项确认")
     ap.add_argument("--force", action="store_true", help="重新探测并覆盖 config.json 中的占位值")
+    ap.add_argument("--check-cookies", action="store_true", help="检查 data/cookies.txt 登录态是否有效（SESSDATA 过期检测）")
     args = ap.parse_args()
 
     print("===== bilibili-video-summary 环境检查 =====")
@@ -239,6 +285,9 @@ def main():
         print("\n[配置] %s %s" % (CONFIG, "已生成" if created else "已补齐"))
     else:
         print("\n[配置] config.json 已存在且路径有效，未修改")
+
+    if args.check_cookies:
+        sys.exit(check_cookies(cfg))
 
     # 5. 缺失项汇总
     problems = []

@@ -40,6 +40,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 - 只有标题：`python scripts/bili_api.py pick --keyword "标题" [--expect-duration 秒] [--author UP主]`
   → 取搜索结果前 5 条，按 标题相似度>时长接近>UP主匹配>播放量 打分选最优，把 5 条和选中项展示给用户确认。
 - 搜索 API 被风控(-412)：改用 Chrome（见 Step 4 的 chrome 路径）在 B站搜索页取前 5 结果对比。
+- **多 P 检查**：定位后若视频为多 P（view API 的 `pages.length > 1`），**必须询问用户**：总结哪一 P（默认第一 P）还是全部/逐 P，确认后再进 Step 3；不得静默只取第一 P。
 
 ### Step 3 询问总结方式与抽取手段
 - 展示确认卡后询问：
@@ -59,6 +60,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
       `python scripts/bili_api.py subtitles-v2 --bvid BVxxx --cid <cid> [--aid <aid>] \
          [--cookies cookies.txt] [--cookies-from-browser chrome[::<用户数据目录>]] \
          --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
+      - `--aid` 可省略：脚本自动从 bvid 获取 aid。
       - 脚本按 匿名 → cookies.txt → Chrome profile cookies 静默提取（yt-dlp，不开浏览器）逐级尝试；
       - 调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
       - 配置（首次使用时询问，见"首次使用配置"）：`scripts/config.json` 的 `cookies_file`
@@ -101,6 +103,8 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
   - 时间线：按时间戳列出关键节点
   - 详细笔记：结构化完整笔记（可含小节标题）
   - 观点提取：作者论点、论据、态度
+- **标题/描述/标签作为补充信息源**：总结时结合定位阶段的 标题/UP主/描述/标签 作为上下文；当字幕为歌词/无意义轨（翻唱、二创、音乐视频）或纯 OCR 画面字时，描述与标签是主要信息源，并在总结中注明信息来源（字幕/描述/OCR）。
+- **时间戳可用性**：时间线风格依赖字幕 JSON 的 `from/to`。B站 AI 字幕标准格式均含 `from/to`（默认可用，此前视频均正常出时间线）；**只有当确认 `body` 条目确实无 `from/to`**（如部分 CC/歌词轨）时，才自动降级为要点式/笔记式并说明原因，不得编造时间戳。
 - **轻量自校验（生成后必做，防幻觉）**：把总结中的关键事实句（时间线、数字、结论、引用）对照已到手的字幕/OCR 文本逐条核验：有依据的保留（可附时间戳）；无依据或与原文冲突的修正/删除，不得编造；全部核验完再输出最终版。若用户赶时间可跳过，但需说明「未做自校验」。
 - **清理与输出顺序**：总结文本生成并自校验完成后，**先执行 Step 7 清理临时文件，再向用户输出最终 Markdown**（含 Step 3 的保存询问）。
 
@@ -126,7 +130,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 - 搜索 `-412`：加 `--cookies cookies.txt`，仍失败走 Chrome。
 - yt-dlp 提示 Chrome 锁库：无 cookie 低清晰度下载即可，OCR 不受影响。
 - 9222 探测失败且 chrome 控制不可用：明确告知用户，请其按 `references/api.md` 启动调试端口或登录 Chrome。
-- 下载的是多 P 视频：默认取第一 P（view API 的 pages[0].cid）；如需指定 P 先问用户。
+- 多 P 视频：定位时 `pages.length > 1` 必须询问总结哪一 P / 全部（见 Step 2）；未指定时默认第一 P（`pages[0].cid`）。
 
 ## 参考
 - 端点、WBI 签名、字幕结构、错误码、9222 启动方式：`references/api.md`

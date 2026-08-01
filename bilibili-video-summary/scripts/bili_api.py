@@ -393,6 +393,9 @@ def main():
                 source = "subtitle_web_view"
             except Exception as e:
                 out["v2_error"] = str(e)
+        if not tracks:
+            if out.get("cookies_file_count") or out.get("cookies_from_browser"):
+                out["hint"] = "字幕轨为空：cookies 可能已过期（建议重新导出 data/cookies.txt）或该视频无 AI 字幕；可走 Chrome 兜底。"
         chosen = None
         if tracks:
             chosen = next((t for t in tracks if t.get("lan") in ("ai-zh", "zh-CN")), tracks[0])
