@@ -90,11 +90,7 @@ def load_cookies(path):
     cj.load(ignore_discard=True, ignore_expires=True)
     session.cookies.update({c.name: c.value for c in cj})
     return len(list(cj))
-    import http.cookiejar
-    cj = http.cookiejar.MozillaCookieJar(path)
-    cj.load(ignore_discard=True, ignore_expires=True)
-    session.cookies.update({c.name: c.value for c in cj})
-
+    
 
 def load_browser_cookies(spec="chrome", save_path=None):
     """从 Chrome profile 静默提取 cookies（不开浏览器）。spec: chrome 或 chrome::<用户数据目录>。
