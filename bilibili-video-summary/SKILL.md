@@ -61,7 +61,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
          [--cookies cookies.txt] [--cookies-from-browser chrome[::<用户数据目录>]] \
          --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
       - `--aid` / `--cid` 均可省略：脚本自动从 bvid 获取（单 P 自动取第一 P cid；多 P 建议先定位确认 P）。
-      - 输出 JSON 已含 `text` 字段（字幕全文），直接读取该字段，无需再读 `--text` 文件。
+      - 字幕全文读取：输出 JSON 含 `text` 字段；UTF-8 终端（VSCode 终端 / PS7）可直接读；**Windows PowerShell 5.1（GBK 控制台）捕获 stdout 会乱码** → 改读 `--text` 文件（`Get-Content <file> -Encoding UTF8`，文件本身为 UTF-8，可靠）。
       - 脚本按 匿名 → cookies.txt → Chrome profile cookies 静默提取（yt-dlp，不开浏览器）逐级尝试；
       - 调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
       - 配置（首次使用时询问，见"首次使用配置"）：`scripts/config.json` 的 `cookies_file`
@@ -108,6 +108,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 - **时间戳可用性**：时间线风格依赖字幕 JSON 的 `from/to`。B站 AI 字幕标准格式均含 `from/to`（默认可用，此前视频均正常出时间线）；**只有当确认 `body` 条目确实无 `from/to`**（如部分 CC/歌词轨）时，才自动降级为要点式/笔记式并说明原因，不得编造时间戳。
 - **时间戳格式**：总结中的时间引用统一用 `分:秒`（不足 1 小时，如 `2:04-2:11`）或 `时:分:秒`（≥1 小时，如 `1:02:11`）；**不输出原始秒数**（如 124.93）。字幕 JSON 的 from/to 为秒，输出前换算。
 - **轻量自校验（生成后必做，防幻觉）**：把总结中的关键事实句（时间线、数字、结论、引用）对照已到手的字幕/OCR 文本逐条核验：有依据的保留（可附时间戳）；无依据或与原文冲突的修正/删除，不得编造；全部核验完再输出最终版。若用户赶时间可跳过，但需说明「未做自校验」。
+  - 字幕识别错误的修正措辞统一用「B站 AI 字幕识别误差」（字幕本身是 B站 语音识别产物）；**不得写成「ASR 误识别」**——本 skill 无 ASR 模块。
 - **清理与输出顺序**：总结文本生成并自校验完成后，**先执行 Step 7 清理临时文件，再向用户输出最终 Markdown**（含 Step 3 的保存询问）。
 
 ### Step 7 清理临时文件（输出最终总结前必做）
