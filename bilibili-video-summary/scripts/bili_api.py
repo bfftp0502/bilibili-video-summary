@@ -271,11 +271,17 @@ def fetch_subtitle_body(subtitle_url):
 
 
 def body_to_lines(body):
+    """把字幕 body 转为内容行：过滤纯音乐标记（B站 music≈1 或 ♪音乐♪ 占位），按内容去重。"""
     seen = set()
     lines = []
     for it in body:
         t = (it.get("content") or "").strip()
-        if t and t not in seen:
+        if not t:
+            continue
+        plain = t.replace("♪", "").replace("♫", "").strip()
+        if not plain or plain.lower() in ("music", "音乐"):
+            continue  # 纯音乐占位（♪音乐♪ / 音乐 / music）；不用 music 字段（歌曲字幕整轨 music≈1，含真实歌词）
+        if t not in seen:
             seen.add(t)
             lines.append({"from": it.get("from"), "to": it.get("to"), "content": t})
     return lines
@@ -424,7 +430,7 @@ def main():
             if args.text:
                 os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
                 with open(args.text, "w", encoding="utf-8") as f:
-                    for it in body:
+                    for it in lines:
                         f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")
         else:
             out["lines"] = 0
