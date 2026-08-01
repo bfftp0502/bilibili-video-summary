@@ -6,7 +6,7 @@
   locate --bvid BVxxx                通过 BV 号精确取视频信息
   search "关键词" [--top 5]          搜索视频，默认前 5 条
   pick --keyword 关键词 --expect-duration 秒 [--author 名字]   对 search 结果打分选最优
-  subtitles --bvid BVxxx --cid 123   获取字幕轨并输出文本
+  prepare --bvid BVxxx [--pid N]  一步素材包（视频信息+分P列表+字幕）
 
 输出均为 JSON（UTF-8）。搜索/播放接口可能触发风控，可用 --cookies 指定
 Netscape 格式 cookies.txt；被风控时由上层改用 Chrome 兜底。
@@ -334,18 +334,13 @@ def main():
     p.add_argument("--author")
     p.add_argument("--top", type=int, default=5)
 
-    p = sub.add_parser("subtitles", help="获取字幕")
+    p = sub.add_parser("prepare", help="一步获取总结素材包（视频信息+分P列表+字幕）")
     p.add_argument("--bvid", required=True)
-    p.add_argument("--cid", type=int, required=True)
-
-    p = sub.add_parser("subtitles-v2", help="静默字幕直取(可带登录态, 不开浏览器)")
-    p.add_argument("--bvid", required=True)
-    p.add_argument("--cid", type=int, help="缺省时自动取第一 P 的 cid（多 P 建议先定位确认 P）")
-    p.add_argument("--aid", type=int, help="缺省时自动 locate 获取")
+    p.add_argument("--pid", type=int, help="指定第几个分P（默认第一P）")
     p.add_argument("--cookies-from-browser", help="chrome 或 chrome::<用户数据目录>")
     p.add_argument("--save-cookies", help="把提取的登录态另存为 Netscape cookies.txt")
-    p.add_argument("--out", help="保存完整字幕 JSON 路径")
-    p.add_argument("--text", help="保存纯文本字幕路径")
+    p.add_argument("--out", help="保存字幕 JSON 路径（含 body 时间戳）")
+    p.add_argument("--text", help="保存字幕纯文本路径（[from-to] 前缀）")
 
     args = ap.parse_args()
     if args.cookies:
@@ -360,18 +355,32 @@ def main():
         vids = search_videos(args.keyword, args.top)
         best, scores = pick_best(vids, args.keyword, args.expect_duration, args.author)
         out = {"best_index": best, "scores": scores, "best": vids[best], "results": vids}
-    elif args.cmd == "subtitles-v2":
-        aid = args.aid
-        cid = args.cid
-        if not aid or not cid:
-            _info = get_video_info(args.bvid)
-            if not aid:
-                aid = _info["aid"]
-            if not cid:
-                cid = _info.get("cid")
-                out["cid_auto"] = cid
-                out["page_count"] = _info.get("page_count")
-        # 静默取登录态 cookies（失败不影响匿名尝试）
+    elif args.cmd == "prepare":
+        # 一步素材包：视频信息 + 分P列表 + 字幕全文
+        d = _get_json(f"{API}/x/web-interface/view", params={"bvid": args.bvid})
+        if d["code"] != 0:
+            raise RuntimeError(f"view API 失败 code={d['code']} msg={d.get('message')}")
+        v = d["data"]
+        pages = [{"page": pg.get("page"), "title": pg.get("part"),
+                  "duration": pg.get("duration"), "cid": pg.get("cid")}
+                 for pg in (v.get("pages") or [])]
+        if not pages:
+            pages = [{"page": 1, "title": v.get("title"),
+                      "duration": v.get("duration"), "cid": v.get("cid")}]
+        pid = args.pid or 1
+        sel = next((p for p in pages if p["page"] == pid), pages[0])
+        aid = v["aid"]
+        cid = sel["cid"]
+        out = {
+            "bvid": args.bvid, "aid": aid, "cid": cid,
+            "title": v["title"], "duration": v["duration"],
+            "owner": v["owner"]["name"], "desc": (v.get("desc") or "")[:300],
+            "pubdate": v.get("pubdate"), "play": (v.get("stat") or {}).get("view"),
+            "page_count": v.get("videos"), "multi_p": len(pages) > 1,
+            "pid": sel["page"], "pid_title": sel["title"], "pid_duration": sel["duration"],
+            "pages": pages,
+        }
+        # 静默登录态（同 subtitles-v2）
         try:
             if args.cookies:
                 out["cookies_file_count"] = load_cookies(args.cookies)
@@ -386,59 +395,42 @@ def main():
             try:
                 n = load_browser_cookies(args.cookies_from_browser, save_path=args.save_cookies)
                 out["cookies_from_browser"] = n
-                if args.save_cookies:
-                    out["cookies_saved"] = args.save_cookies
             except Exception as e:
                 out["cookies_from_browser_error"] = str(e)
-        # 1) 标准播放器接口
+        # 字幕（player_api → v2 兜底）
         tracks = get_subtitle_tracks(args.bvid, cid)
         source = "player_api"
-        # 2) 播放器实际使用的 v2 字幕接口
         if not tracks:
             try:
                 tracks = get_subtitles_v2(args.bvid, aid, cid)
                 source = "subtitle_web_view"
             except Exception as e:
                 out["v2_error"] = str(e)
-        if not tracks:
-            if out.get("cookies_file_count") or out.get("cookies_from_browser"):
-                out["hint"] = "字幕轨为空：cookies 可能已过期（建议重新导出 data/cookies.txt）或该视频无 AI 字幕；可走 Chrome 兜底。"
+        out["source"] = source
+        out["tracks"] = tracks
         chosen = None
         if tracks:
             chosen = next((t for t in tracks if t.get("lan") in ("ai-zh", "zh-CN")), tracks[0])
-        out["source"] = source
-        out["tracks"] = tracks
+        out["chosen"] = {k: chosen.get(k) for k in ("lan", "lan_doc", "ai_status")} if chosen else None
         if chosen:
             body = fetch_subtitle_body(chosen["subtitle_url"])
             lines = body_to_lines(body)
-            out["chosen"] = {k: chosen.get(k) for k in ("lan", "lan_doc", "ai_status")}
             out["lines"] = len(lines)
+            out["text"] = "\n".join(x["content"] for x in lines)
             if args.out:
-                if args.out and os.path.dirname(os.path.abspath(args.out)):
-                    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+                os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                 with open(args.out, "w", encoding="utf-8") as f:
                     json.dump(body, f, ensure_ascii=False, indent=1)
             if args.text:
-                if args.text and os.path.dirname(os.path.abspath(args.text)):
-                    os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
+                os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
                 with open(args.text, "w", encoding="utf-8") as f:
                     for it in body:
                         f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")
-            out["text"] = "\n".join(x["content"] for x in lines)
         else:
+            out["lines"] = 0
             out["text"] = None
-    elif args.cmd == "subtitles":
-        tracks = get_subtitle_tracks(args.bvid, args.cid)
-        chosen = None
-        if tracks:
-            chosen = next((t for t in tracks if t.get("lan") == "zh-CN"), tracks[0])
-        if chosen:
-            body = fetch_subtitle_body(chosen["subtitle_url"])
-            lines = body_to_lines(body)
-            out = {"tracks": tracks, "chosen": chosen, "lines": lines,
-                   "text": "\n".join(x["content"] for x in lines)}
-        else:
-            out = {"tracks": [], "text": None}
+            if out.get("cookies_file_count") or out.get("cookies_from_browser"):
+                out["hint"] = "字幕轨为空：cookies 可能已过期（建议重新导出 data/cookies.txt）或该视频无 AI 字幕；可走 Chrome 兜底。"
 
     print(json.dumps(out, ensure_ascii=False, indent=2))
 

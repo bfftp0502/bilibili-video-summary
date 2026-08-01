@@ -104,7 +104,7 @@ requests.get(url, headers={"Referer": "https://www.bilibili.com/video/<BV号>", 
 - 步骤：登录 bilibili.com → 扩展里对 `https://www.bilibili.com` 域导出 cookies → 存为 cookies.txt。
 - 放到 `<skill>/data/cookies.txt`（默认路径，随 skill 删除而删除），
   或在 `scripts/config.json` 的 `cookies_file` 指定其他路径（相对 skill 根目录解析）。
-- 验证：`bili_api.py subtitles-v2 --bvid ... --cid ...` 输出含 `cookies_file_count` 即生效。
+- 验证：`bili_api.py prepare --bvid ... --cookies ...` 输出含 `cookies_file_count` 即生效。
 
 ## 常见错误码
 

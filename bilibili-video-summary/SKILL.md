@@ -41,6 +41,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
   → 取搜索结果前 5 条，按 标题相似度>时长接近>UP主匹配>播放量 打分选最优，把 5 条和选中项展示给用户确认。
 - 搜索 API 被风控(-412)：改用 Chrome（见 Step 4 的 chrome 路径）在 B站搜索页取前 5 结果对比。
 - **多 P 检查**：定位后若视频为多 P（view API 的 `pages.length > 1`），**必须询问用户**：总结哪一 P（默认第一 P）还是全部/逐 P，确认后再进 Step 3；不得静默只取第一 P。
+- **一步素材包（prepare）**：单 P 或已确认 P 时，可直接 `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`，一次拿到 视频信息 + 分P列表 + 字幕全文（输出 JSON 含 `title/owner/pages/text/lines` 等）；`multi_p=true` 时先确认 P 再指定 `--pid`。
 
 ### Step 3 询问总结方式与抽取手段
 - 展示确认卡后询问：
@@ -54,19 +55,14 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 ### Step 4 字幕直取（主手段，静默优先——能不开 Chrome 就不开）
 **顺序**：静默（匿名 → cookies.txt → Chrome profile 静默提取）→ 仍无才开 Chrome。
 
-1. **静默阶段（全程不开浏览器）**：
-   a. 匿名快速尝试：`python scripts/bili_api.py subtitles --bvid BVxxx --cid <cid>`
-   b. 带登录态静默直取（AI 字幕普遍需要登录态）：
-      `python scripts/bili_api.py subtitles-v2 --bvid BVxxx [--cid <cid>] [--aid <aid>] \
-         [--cookies cookies.txt] [--cookies-from-browser chrome[::<用户数据目录>]] \
-         --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
-      - `--aid` / `--cid` 均可省略：脚本自动从 bvid 获取（单 P 自动取第一 P cid；多 P 建议先定位确认 P）。
-      - 字幕全文读取：输出 JSON 含 `text` 字段；UTF-8 终端（VSCode 终端 / PS7）可直接读；**Windows PowerShell 5.1（GBK 控制台）捕获 stdout 会乱码** → 改读 `--text` 文件（`Get-Content <file> -Encoding UTF8`，文件本身为 UTF-8，可靠）。
-      - 脚本按 匿名 → cookies.txt → Chrome profile cookies 静默提取（yt-dlp，不开浏览器）逐级尝试；
-      - 调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
-      - 配置（首次使用时询问，见"首次使用配置"）：`scripts/config.json` 的 `cookies_file`
-        （默认 `<skill>/data/cookies.txt`，Netscape 格式，随 skill 删除而删除）或
-        `chrome_user_data_dir`（已登录 B站的 Chrome 用户目录）。
+1. **静默阶段（全程不开浏览器）——一步素材包 prepare**：
+   `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] \
+      --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
+   - 输出 JSON 含 `title/owner/pages/multi_p/pid/text/lines/source` 等（定位信息+字幕一次拿全）；
+   - 字幕按 匿名 → cookies.txt → Chrome profile cookies 静默提取（yt-dlp，不开浏览器）逐级尝试，
+     调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
+   - `--cookies` 省略时自动用 `<skill>/data/cookies.txt`（配置见"首次使用配置"的 `cookies_file`）；
+   - 字幕全文读取：输出 JSON 含 `text` 字段；UTF-8 终端（VSCode 终端 / PS7）可直接读；**Windows PowerShell 5.1（GBK 控制台）捕获 stdout 会乱码** → 改读 `--text` 文件（`Get-Content <file> -Encoding UTF8`，文件本身为 UTF-8，可靠）。
    c. 成功 → 完整字幕 JSON（精确到秒）→ **字幕主框架**。
       - 用户选"仅字幕直取" → 直接 Step 6；
       - 用户选"字幕直取 + OCR补充" → 继续 Step 5 做 OCR 补充。
@@ -121,7 +117,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 ## 脚本速查
 | 脚本 | 作用 |
 |---|---|
-| `bili_api.py` | locate 精确定位 / search 搜索 / pick 打分 / subtitles 字幕 |
+| `bili_api.py` | locate / search / pick / **prepare（一步素材包：视频信息+分P列表+字幕）** |
 | `download_verify.py` | yt-dlp 下载 + 时长校验 |
 | `extract_frames.py` | ffmpeg 跳帧抽图 |
 | `ocr_frames.py` | 调 venv 静默 OCR + 聚合文本（`venv_ocr_worker.py` 为其 worker） |
