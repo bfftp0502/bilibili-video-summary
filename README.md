@@ -1,4 +1,4 @@
-# bilibili-video-summary — B站视频总结技能（Codex Skill）
+# bilibili-video-summary — B站视频总结技能
 
 给定 **BV 号**或**视频标题**，本技能可定位 B站视频并生成总结：**优先直取 AI 字幕**（完整 JSON、精确到秒），字幕不可得或用户要求时，再用**跳帧 OCR** 补充画面信息。支持要点式、时间线、详细笔记、观点提取四种总结风格。
 
@@ -98,6 +98,7 @@ bilibili-video-summary/
 └── data/                    # 运行时数据（cookies.txt 在此，gitignore，随 skill 删除）
 ```
 
+> 同仓库还包含 `bilibili-video-summary-phone/`（**手机简化版**：仅字幕直取、零依赖，供 Rikka 等移动端使用），见其自身 SKILL.md；其登录 cookies 需**自行获取**（仓库不含任何登录凭证）。
 ## 安装
 
 1. 把 `bilibili-video-summary/` 放进 Codex 技能目录（如 `~/.codex/skills/` 或项目技能目录）；

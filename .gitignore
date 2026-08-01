@@ -1,6 +1,8 @@
 # 隐私：cookies.txt 是 B站 登录凭证，绝不提交
 data/cookies.txt
 data/*.txt
+bilibili-video-summary-phone/cookies.txt
+bilibili-video-summary-phone/**/cookies.txt
 
 # 本机配置（含绝对路径，首次使用前从 config.example.json 复制）
 scripts/config.json
