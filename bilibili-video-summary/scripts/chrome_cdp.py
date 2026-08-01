@@ -18,6 +18,7 @@
 import argparse
 import base64
 import json
+import logging
 import os
 import re
 import sys
@@ -29,6 +30,11 @@ import websocket  # websocket-client
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+_log = logging.getLogger("chrome_cdp")
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=os.environ.get("BILI_LOG_LEVEL", "WARNING"),
+                        format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
 
 CC_SELECTORS = [
     ".bpx-player-ctrl-cc",
@@ -43,27 +49,34 @@ JS_VIDEO_SEEK = ("var v=document.querySelector('video');if(v){v.muted=true;"
 JS_VIDEO_PLAY = ("var v=document.querySelector('video');if(v){v.muted=true;v.play();}")
 JS_FETCH_SUBTITLE = (
     "(async function(){"
-    "var oid=(window.__INITIAL_STATE__&&window.__INITIAL_STATE__.videoData)"
-    "?window.__INITIAL_STATE__.videoData.aid:0;"
-    "var cid=(window.__INITIAL_STATE__&&window.__INITIAL_STATE__.videoData)"
-    "?window.__INITIAL_STATE__.videoData.cid:0;"
-    "if(!oid||!cid){"
+    "var getMeta=function(){"
+    "  var v=(window.__INITIAL_STATE__&&window.__INITIAL_STATE__.videoData);"
+    "  if(v&&v.aid&&v.cid)return {oid:v.aid,cid:v.cid};"
     "  var m=location.href.match(/BV[0-9A-Za-z]{10}/);"
-    "  if(m){"
-    "    var r=await fetch('https://api.bilibili.com/x/web-interface/view?bvid='+m[0]);"
-    "    var j=await r.json(); oid=j.data.aid; cid=(j.data.pages&&j.data.pages[0])?j.data.pages[0].cid:j.data.cid;"
-    "  }"
+    "  return m?{bvid:m[0]}:null;"
+    "};"
+    "var deadline=Date.now()+10000;"
+    "while(Date.now()<deadline){"
+    "  try{"
+    "    var meta=getMeta();if(!meta)return [];"
+    "    var oid=meta.oid,cid=meta.cid;"
+    "    if(!oid||!cid){var r=await fetch('https://api.bilibili.com/x/web-interface/view?bvid='+meta.bvid);"
+    "      var j=await r.json();oid=j.data.aid;cid=(j.data.pages&&j.data.pages[0])?j.data.pages[0].cid:j.data.cid;}"
+    "    var u='https://api.bilibili.com/x/v2/subtitle/web/view?oid='+oid+'&pid='+oid"
+    "      +'&context_ext=%7B%22video_type%22:1%7D&type=1&cur_production_type=0&preferred_language=ai-zh&playlist_switch=0';"
+    "    var r1=await fetch(u);var j1=await r1.json();"
+    "    var tracks=(j1.data&&j1.data.subtitle&&j1.data.subtitle.subtitles)||[];"
+    "    if(tracks.length){"
+    "      var tr=tracks.filter(function(t){return t.lan==='ai-zh'||t.lan==='zh-CN';})[0]||tracks[0];"
+    "      var su=tr.subtitle_url;if(su.indexOf('//')===0)su='https:'+su;"
+    "      var r2=await fetch(su);var j2=await r2.json();"
+    "      var body=(j2.body||[]).map(function(x){return {from:x.from,to:x.to,content:x.content};});"
+    "      if(body.length)return body;"
+    "    }"
+    "  }catch(e){}"
+    "  await new Promise(function(r){setTimeout(r,400);});"
     "}"
-    "if(!oid||!cid)return [];"
-    "var u='https://api.bilibili.com/x/v2/subtitle/web/view?oid='+oid+'&pid='+oid"
-    "  +'&context_ext=%7B%22video_type%22:1%7D&type=1&cur_production_type=0&preferred_language=ai-zh&playlist_switch=0';"
-    "var r1=await fetch(u);var j1=await r1.json();"
-    "var tracks=(j1.data&&j1.data.subtitle&&j1.data.subtitle.subtitles)||[];"
-    "if(!tracks.length)return [];"
-    "var su=tracks[0].subtitle_url;"
-    "if(su.indexOf('//')===0)su='https:'+su;"
-    "var r2=await fetch(su);var j2=await r2.json();"
-    "return (j2.body||[]).map(function(x){return {from:x.from,to:x.to,content:x.content};});"
+    "return [];"
     "})()"
 )
 
@@ -71,6 +84,23 @@ JS_FETCH_SUBTITLE = (
 JS_SUBTITLE_TEXT = (
     "var el=document.querySelector('.bpx-player-subtitle-text');"
     "return el?el.innerText.trim():''")
+
+
+def _filter_body(body):
+    """过滤纯音乐标记并按内容去重（与 bili_api.body_to_lines 一致），供 --text 输出。"""
+    seen = set()
+    lines = []
+    for it in body:
+        t = (it.get("content") or "").strip()
+        if not t:
+            continue
+        plain = t.replace("♪", "").replace("♫", "").strip()
+        if not plain or plain.lower() in ("music", "音乐"):
+            continue
+        if t not in seen:
+            seen.add(t)
+            lines.append({"from": it.get("from"), "to": it.get("to"), "content": t})
+    return lines
 
 
 class CDP:
@@ -121,6 +151,7 @@ def probe(port):
         d = http_json(f"http://127.0.0.1:{port}/json/version")
         return {"ok": True, "browser": d.get("Browser")}
     except Exception as e:
+        _log.debug("9222 probe 失败: %s", e)
         return {"ok": False, "error": str(e)}
 
 
@@ -199,9 +230,7 @@ def extract_subtitles_by_seek(cdp, duration, out_path, step=2.0):
                 lines.append({"time": round(t, 1), "content": txt})
             last = txt
         t += step
-    if out_path and os.path.dirname(os.path.abspath(out_path)):
-        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    if out_path and os.path.dirname(os.path.abspath(out_path)):
+    if out_path:
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(x["content"] for x in lines))
@@ -229,10 +258,8 @@ def capture_subtitle_json(cdp):
 
 def screenshots(cdp, duration, outdir, interval, cap):
     os.makedirs(outdir, exist_ok=True)
-    n = int(duration // interval) + 1
-    if n > cap:
+    if int(duration // interval) + 1 > cap:
         interval = int(duration / cap) + 1
-        n = int(duration // interval) + 1
     saved = []
     t = 0.5
     idx = 0
@@ -291,8 +318,9 @@ def main():
         print(json.dumps(probe(args.port), ensure_ascii=False))
         return
 
-    if probe(args.port)["ok"] is False:
-        print(json.dumps({"ok": False, "error": f"9222 端口不可用: {probe(args.port)['error']}"}))
+    st = probe(args.port)
+    if st["ok"] is False:
+        print(json.dumps({"ok": False, "error": f"9222 端口不可用: {st['error']}"}))
         return
 
     cdp, duration, tab = open_page(args.port, args.url)
@@ -312,8 +340,7 @@ def main():
                 result["mode"] = "performance_json"
                 result["ok"] = len(lines) > 0
                 if lines:
-                    if args.out and os.path.dirname(os.path.abspath(args.out)):
-                        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+                    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                     with open(args.out, "w", encoding="utf-8") as f:
                         f.write("\n".join(lines))
             result["lines"] = len(lines)
@@ -328,29 +355,28 @@ def main():
                     cdp.evaluate(
                         "var b=document.querySelector('.bpx-player-ctrl-subtitle');"
                         "if(b){b.click();}")
-                    time.sleep(1.2)
-                except Exception:
-                    pass
+                    time.sleep(0.8)
+                except Exception as e:
+                    _log.debug("点击字幕按钮失败(第%d次): %s", attempt + 1, e)
                 try:
                     body = cdp.evaluate(JS_FETCH_SUBTITLE, timeout=30)
                     if body:
                         ok = True
                         break
-                except Exception:
-                    pass
-                time.sleep(2)
+                except Exception as e:
+                    _log.debug("JS 抓字幕失败(第%d次): %s", attempt + 1, e)
+                time.sleep(1.0)
             if ok:
-                if args.out and os.path.dirname(os.path.abspath(args.out)):
-                    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+                os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                 with open(args.out, "w", encoding="utf-8") as f:
                     json.dump(body, f, ensure_ascii=False, indent=1)
+                flines = _filter_body(body)
                 if args.text:
-                    if args.text and os.path.dirname(os.path.abspath(args.text)):
-                        os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
+                    os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
                     with open(args.text, "w", encoding="utf-8") as f:
-                        for it in body:
+                        for it in flines:
                             f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")
-                result = {"ok": True, "lines": len(body), "out": args.out, "mode": "fetch_json"}
+                result = {"ok": True, "lines": len(flines), "out": args.out, "mode": "fetch_json"}
             else:
                 result = {"ok": False, "error": "字幕 JSON 抓取失败(未找到字幕轨/未开启成功)", "mode": "fetch_json"}
         elif args.cmd == "screenshots":

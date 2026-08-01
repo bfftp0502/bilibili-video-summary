@@ -22,7 +22,7 @@ CONFIG = os.path.join(HERE, "config.json")
 
 
 def load_config():
-    with open(CONFIG, encoding="utf-8") as f:
+    with open(CONFIG, encoding="utf-8-sig") as f:
         return json.load(f)
 
 
@@ -121,8 +121,7 @@ def main():
         result = json.load(f)
     if args.text:
         lines = aggregate(result.get("frames", {}))
-        if args.text and os.path.dirname(os.path.abspath(args.text)):
-            os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
         with open(args.text, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
     print(json.dumps({

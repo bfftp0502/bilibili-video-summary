@@ -14,6 +14,7 @@ Netscape 格式 cookies.txt；被风控时由上层改用 Chrome 兜底。
 import argparse
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -25,6 +26,11 @@ import requests
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+_log = logging.getLogger("bili_api")
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=os.environ.get("BILI_LOG_LEVEL", "WARNING"),
+                        format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -51,8 +57,8 @@ def _get_json(url, params=None, tries=3, timeout=15):
             r = session.get(url, params=params, timeout=timeout)
             if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/json"):
                 return r.json()
-        except Exception:
-            pass
+        except Exception as e:
+            _log.debug("GET 失败(第%d/%d次): %s | %s", i + 1, tries, url, e)
         time.sleep(1.0 * (i + 1))
     raise RuntimeError(f"GET 失败(重试{tries}次): {url}")
 
@@ -62,8 +68,8 @@ def warmup():
     if not any(c.name == "buvid3" for c in session.cookies):
         try:
             session.get(f"{API}/x/frontend/finger/spi", timeout=8)
-        except Exception:
-            pass
+        except Exception as e:
+            _log.debug("warmup(buvid3) 失败: %s", e)
 
 
 def resolve_skill_path(path):
@@ -93,7 +99,7 @@ def load_cookies(path):
     cj.load(ignore_discard=True, ignore_expires=True)
     session.cookies.update({c.name: c.value for c in cj})
     return len(list(cj))
-    
+
 
 def load_browser_cookies(spec="chrome", save_path=None):
     """从 Chrome profile 静默提取 cookies（不开浏览器）。spec: chrome 或 chrome::<用户数据目录>。
@@ -108,10 +114,6 @@ def load_browser_cookies(spec="chrome", save_path=None):
     if save_path:
         save_path = resolve_skill_path(save_path) or save_path
         os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-        if save_path and os.path.dirname(os.path.abspath(save_path)):
-            os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-        if save_path and os.path.dirname(os.path.abspath(save_path)):
-            os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
         with open(save_path, "w", encoding="utf-8", newline="") as f:
             f.write("# Netscape HTTP Cookie File\n")
             for c in jar:
@@ -139,6 +141,7 @@ def get_wbi_keys():
                 sub_key = wbi["sub_url"].rsplit("/", 1)[-1].split(".")[0]
                 return img_key, sub_key
         except Exception as e:
+            _log.debug("wbi key 获取失败 %s: %s", url, e)
             last_err = e
     raise RuntimeError(f"获取 wbi key 失败: {last_err}")
 
@@ -244,8 +247,18 @@ def pick_best(videos, keyword, expect_duration=None, author=None):
                 score -= min(20.0, abs(dur - float(expect_duration)) / 60.0)
         if author and v.get("author") and author in v["author"]:
             score += 10.0
-        if v.get("play"):
-            score += min(10.0, math.log10(int(v["play"]) + 1) * 2.0)
+        play = v.get("play")
+        if play is not None:
+            try:
+                if isinstance(play, (int, float)):
+                    _p = float(play)
+                else:
+                    s = str(play).strip()
+                    _p = float(s[:-1]) * (10000 if s.endswith("万") else 100000000 if s.endswith("亿") else 1) if s else 0.0
+            except (ValueError, TypeError):
+                _p = 0.0
+            if _p > 0:
+                score += min(10.0, math.log10(_p + 1) * 2.0)
         scores.append(round(score, 2))
     best = max(range(len(videos)), key=lambda i: scores[i])
     return best, scores
@@ -259,7 +272,8 @@ def get_subtitles_v2(bvid, aid, cid, preferred_language="ai-zh"):
               "playlist_switch": 0}
     try:
         d = _get_json(f"{API}/x/v2/subtitle/web/view", params=params, tries=2)
-    except Exception:
+    except Exception as e:
+        _log.debug("subtitles-v2 接口失败(bvid=%s): %s", bvid, e)
         return []
     if d.get("code") != 0:
         return []
@@ -416,6 +430,8 @@ def main():
             "pid": sel["page"], "pid_title": sel["title"], "pid_duration": sel["duration"],
             "pages": pages,
         }
+        if args.pid and sel["page"] != args.pid:
+            out["pid_invalid"] = f"指定 pid={args.pid} 不存在，已回退到第 {sel['page']} P"
         # 静默登录态（同 subtitles-v2）
         try:
             if args.cookies:
@@ -426,13 +442,14 @@ def main():
                     out["cookies_file_count"] = load_cookies(default_c)
                     out["cookies_file"] = default_c
         except Exception as e:
-            out["cookies_file_error"] = f"{type(e).__name__}: {e}"
+            out["cookies_file_error"] = f"加载 cookies 失败: {type(e).__name__}: {e}"
         if args.cookies_from_browser:
             try:
                 n = load_browser_cookies(args.cookies_from_browser, save_path=args.save_cookies)
                 out["cookies_from_browser"] = n
             except Exception as e:
-                out["cookies_from_browser_error"] = str(e)
+                _log.debug("浏览器 cookies 提取失败: %s", e)
+                out["cookies_from_browser_error"] = f"浏览器 cookies 提取失败: {type(e).__name__}: {e}"
         # 字幕（player_api → v2 兜底）
         tracks = get_subtitle_tracks(args.bvid, cid)
         source = "player_api"
@@ -441,7 +458,8 @@ def main():
                 tracks = get_subtitles_v2(args.bvid, aid, cid)
                 source = "subtitle_web_view"
             except Exception as e:
-                out["v2_error"] = str(e)
+                _log.debug("字幕 v2 兜底失败(bvid=%s): %s", args.bvid, e)
+                out["v2_error"] = f"字幕 v2 兜底失败: {type(e).__name__}: {e}"
         out["source"] = source
         out["tracks"] = tracks
         chosen = None
@@ -449,19 +467,29 @@ def main():
             chosen = next((t for t in tracks if t.get("lan") in ("ai-zh", "zh-CN")), tracks[0])
         out["chosen"] = {k: chosen.get(k) for k in ("lan", "lan_doc", "ai_status")} if chosen else None
         if chosen:
-            body = fetch_subtitle_body(chosen["subtitle_url"])
-            lines = body_to_lines(body)
-            out["lines"] = len(lines)
-            out["text"] = "\n".join(x["content"] for x in lines)
-            if args.out:
-                os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-                with open(args.out, "w", encoding="utf-8") as f:
-                    json.dump(body, f, ensure_ascii=False, indent=1)
-            if args.text:
-                os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
-                with open(args.text, "w", encoding="utf-8") as f:
-                    for it in lines:
-                        f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")
+            try:
+                body = fetch_subtitle_body(chosen["subtitle_url"])
+            except Exception as e:
+                _log.warning("字幕下载失败(bvid=%s): %s", args.bvid, e)
+                body = None
+                out["subtitle_error"] = f"字幕下载失败: {type(e).__name__}: {e}"
+            if body:
+                lines = body_to_lines(body)
+                out["lines"] = len(lines)
+                out["text"] = "\n".join(x["content"] for x in lines)
+                if args.out:
+                    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+                    with open(args.out, "w", encoding="utf-8") as f:
+                        json.dump(body, f, ensure_ascii=False, indent=1)
+                if args.text:
+                    os.makedirs(os.path.dirname(os.path.abspath(args.text)), exist_ok=True)
+                    with open(args.text, "w", encoding="utf-8") as f:
+                        for it in lines:
+                            f.write(f"[{it.get('from')}-{it.get('to')}] {it.get('content')}\n")
+            else:
+                out["lines"] = 0
+                out["text"] = None
+                out["hint"] = "字幕下载失败" + (": " + out.get("subtitle_error", "")) + "；可走 Chrome 兜底。"
         else:
             out["lines"] = 0
             out["text"] = None

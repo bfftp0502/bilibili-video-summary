@@ -62,11 +62,9 @@ def main():
     interval = args.interval
     if not interval:
         interval = 10 if dur < 600 else 30
-    n = int(dur // interval) + 1
-    if n > args.cap:
+    if int(dur // interval) + 1 > args.cap:
         import math
         interval = int(math.ceil(dur / args.cap))
-        n = int(dur // interval) + 1
 
     os.makedirs(args.outdir, exist_ok=True)
     cmd = [args.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",

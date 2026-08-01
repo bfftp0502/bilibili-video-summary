@@ -156,9 +156,9 @@ def create_ocr_venv():
     print("  安装 rapidocr_onnxruntime（约数百 MB，请耐心等待）...")
     try:
         subprocess.run([venv_py, "-m", "pip", "install", "--upgrade", "pip"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         r = subprocess.run([venv_py, "-m", "pip", "install", "rapidocr_onnxruntime"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
         if r.returncode == 0:
             print("  [完成] RapidOCR 环境就绪")
             return venv_py

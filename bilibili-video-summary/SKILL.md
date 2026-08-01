@@ -1,6 +1,6 @@
 ---
 name: bilibili-video-summary
-description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标题，希望提取字幕、跳帧OCR识别画面文字、生成视频要点/时间线/笔记/观点总结时使用。主手段：AI字幕完整JSON直取（匿名API→登录态经9222 CDP或chrome控制开字幕并抓aisubtitle CDN地址直接下载整份字幕）；字幕不可得或用户要求附加时用跳帧OCR（API下载/playurl直连→ffmpeg抽帧→RapidOCR静默识别，或网页截帧）。使用时会询问是否总结、总结方法及是否需要附加OCR手段。输出Markdown总结，默认不落盘。
+description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标题，希望提取字幕、跳帧OCR识别画面文字、生成视频要点/时间线/笔记/观点总结时使用。主手段：AI字幕完整JSON直取（prepare一步素材包：匿名API→cookies静默→9222 CDP/chrome控制开字幕抓aisubtitle CDN直下整份JSON）；字幕不可得或用户要求附加时用跳帧OCR（API下载/playurl直连→ffmpeg抽帧→RapidOCR静默识别，或网页截帧）。使用时会询问是否总结、总结方法及是否需要附加OCR手段。输出Markdown总结，默认不落盘。
 ---
 
 # B站视频总结
@@ -68,7 +68,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
      调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
    - `--cookies` 省略时自动用 `<skill>/data/cookies.txt`（配置见"首次使用配置"的 `cookies_file`）；
    - 字幕全文读取：输出 JSON 含 `text` 字段；UTF-8 终端（VSCode 终端 / PS7）可直接读；**Windows PowerShell 5.1（GBK 控制台）捕获 stdout 会乱码** → 改读 `--text` 文件（`Get-Content <file> -Encoding UTF8`，文件本身为 UTF-8，可靠）。
-   c. 成功 → 完整字幕 JSON（精确到秒）→ **字幕主框架**。
+   - 成功 → 完整字幕 JSON（精确到秒）→ **字幕主框架**。
       - 用户选"仅字幕直取" → 直接 Step 6；
       - 用户选"字幕直取 + OCR补充" → 继续 Step 5 做 OCR 补充。
 
