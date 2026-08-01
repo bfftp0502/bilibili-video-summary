@@ -332,7 +332,7 @@ def main():
                 except Exception:
                     pass
                 try:
-                    body = cdp.evaluate(_JS_FETCH_SUBTITLE, timeout=30)
+                    body = cdp.evaluate(JS_FETCH_SUBTITLE, timeout=30)
                     if body:
                         ok = True
                         break
