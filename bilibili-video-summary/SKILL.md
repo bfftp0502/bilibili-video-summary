@@ -7,7 +7,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 
 ## 概述
 给定 BV 号或视频标题，定位视频后优先抽取字幕；无字幕则跳帧 OCR。
-**字幕直取（AI字幕完整JSON）为主手段**：匿名API → 登录态直取（9222 CDP / chrome控制 pageAssets）→ DOM逐行兜底；
+**字幕直取（AI字幕完整JSON）为主手段**：`prepare` 一步素材包（匿名 → cookies 静默 → 字幕接口直取整份 JSON）；拿不到再走 9222 CDP / chrome控制 pageAssets → DOM逐行兜底；
 字幕不可得或用户要求附加时，用**跳帧OCR**（API下载→抽帧 或 网页截帧）补充画面信息。
 最终按用户选择的总结语义生成 Markdown 总结（默认仅输出到对话，是否保存文件必须询问用户）。
 
@@ -52,7 +52,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 - **分数接近时让用户选**：`pick` 输出 `close_top=true`（最高分与第二名差 <20，或最高分 <60 表示标题匹配弱）时，**必须展示前 5 条让用户选择**，不得静默按 best 继续；分数悬殊时展示确认卡即可。
 - **同标题系列多集**：当搜索结果的标题高度相似 / 同一 UP主（如同一剧集系列）时，AI 应识别为「系列视频」，**展示集数清单让用户指定是哪一集**，不得只取打分最高的一条静默继续。
 - **多 P 检查**：定位后若视频为多 P（view API 的 `pages.length > 1`），**必须询问用户**：总结哪一 P（默认第一 P）还是全部/逐 P，确认后再进 Step 3；不得静默只取第一 P。
-- **一步素材包（prepare）**：单 P 或已确认 P 时，可直接 `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`，一次拿到 视频信息 + 分P列表 + 字幕全文（输出 JSON 含 `title/owner/pages/text/lines` 等）；`multi_p=true` 时先确认 P 再指定 `--pid`。
+- **一步素材包（prepare）**：单 P 或已确认 P 时，可直接 `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`，一次拿到 视频信息 + 分P列表 + 字幕全文（输出 JSON 含 `title/owner/staff/pages/text/lines` 等）；`multi_p=true` 时先确认 P 再指定 `--pid`。
 
 ### Step 3 询问总结方式与抽取手段
 - 展示确认卡后询问：
@@ -70,8 +70,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
    `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] \
       --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
    - 输出 JSON 含 `title/owner/pages/multi_p/pid/text/lines/source` 等（定位信息+字幕一次拿全）；
-   - 字幕按 匿名 → cookies.txt → Chrome profile cookies 静默提取（yt-dlp，不开浏览器）逐级尝试，
-     调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
+   - 字幕链路：加载 cookies（`--cookies` 或默认 `<skill>/data/cookies.txt`）→ 字幕接口 player_api（wbi 签名）→ 空则 v2 兜底（`x/v2/subtitle/web/view`）→ 直下完整 JSON；仅显式传 `--cookies-from-browser` 时才做 Chrome profile 静默提取（yt-dlp，不开浏览器）；
    - `--cookies` 省略时自动用 `<skill>/data/cookies.txt`（配置见"首次使用配置"的 `cookies_file`）；
    - 字幕全文读取：输出 JSON 含 `text` 字段；UTF-8 终端（VSCode 终端 / PS7）可直接读；**Windows PowerShell 5.1（GBK 控制台）捕获 stdout 会乱码** → 改读 `--text` 文件（`Get-Content <file> -Encoding UTF8`，文件本身为 UTF-8，可靠）。
    - 成功 → 完整字幕 JSON（精确到秒）→ **字幕主框架**。
