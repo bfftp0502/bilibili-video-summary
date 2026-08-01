@@ -340,7 +340,7 @@ def main():
 
     p = sub.add_parser("subtitles-v2", help="静默字幕直取(可带登录态, 不开浏览器)")
     p.add_argument("--bvid", required=True)
-    p.add_argument("--cid", type=int, required=True)
+    p.add_argument("--cid", type=int, help="缺省时自动取第一 P 的 cid（多 P 建议先定位确认 P）")
     p.add_argument("--aid", type=int, help="缺省时自动 locate 获取")
     p.add_argument("--cookies-from-browser", help="chrome 或 chrome::<用户数据目录>")
     p.add_argument("--save-cookies", help="把提取的登录态另存为 Netscape cookies.txt")
@@ -362,8 +362,15 @@ def main():
         out = {"best_index": best, "scores": scores, "best": vids[best], "results": vids}
     elif args.cmd == "subtitles-v2":
         aid = args.aid
-        if not aid:
-            aid = get_video_info(args.bvid)["aid"]
+        cid = args.cid
+        if not aid or not cid:
+            _info = get_video_info(args.bvid)
+            if not aid:
+                aid = _info["aid"]
+            if not cid:
+                cid = _info.get("cid")
+                out["cid_auto"] = cid
+                out["page_count"] = _info.get("page_count")
         # 静默取登录态 cookies（失败不影响匿名尝试）
         try:
             if args.cookies:
@@ -384,12 +391,12 @@ def main():
             except Exception as e:
                 out["cookies_from_browser_error"] = str(e)
         # 1) 标准播放器接口
-        tracks = get_subtitle_tracks(args.bvid, args.cid)
+        tracks = get_subtitle_tracks(args.bvid, cid)
         source = "player_api"
         # 2) 播放器实际使用的 v2 字幕接口
         if not tracks:
             try:
-                tracks = get_subtitles_v2(args.bvid, aid, args.cid)
+                tracks = get_subtitles_v2(args.bvid, aid, cid)
                 source = "subtitle_web_view"
             except Exception as e:
                 out["v2_error"] = str(e)

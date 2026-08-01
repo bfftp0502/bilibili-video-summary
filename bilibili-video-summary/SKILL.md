@@ -57,10 +57,11 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 1. **静默阶段（全程不开浏览器）**：
    a. 匿名快速尝试：`python scripts/bili_api.py subtitles --bvid BVxxx --cid <cid>`
    b. 带登录态静默直取（AI 字幕普遍需要登录态）：
-      `python scripts/bili_api.py subtitles-v2 --bvid BVxxx --cid <cid> [--aid <aid>] \
+      `python scripts/bili_api.py subtitles-v2 --bvid BVxxx [--cid <cid>] [--aid <aid>] \
          [--cookies cookies.txt] [--cookies-from-browser chrome[::<用户数据目录>]] \
          --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
-      - `--aid` 可省略：脚本自动从 bvid 获取 aid。
+      - `--aid` / `--cid` 均可省略：脚本自动从 bvid 获取（单 P 自动取第一 P cid；多 P 建议先定位确认 P）。
+      - 输出 JSON 已含 `text` 字段（字幕全文），直接读取该字段，无需再读 `--text` 文件。
       - 脚本按 匿名 → cookies.txt → Chrome profile cookies 静默提取（yt-dlp，不开浏览器）逐级尝试；
       - 调播放器实际使用的 `x/v2/subtitle/web/view` 拿字幕轨 URL → 直接下载完整 JSON；
       - 配置（首次使用时询问，见"首次使用配置"）：`scripts/config.json` 的 `cookies_file`
