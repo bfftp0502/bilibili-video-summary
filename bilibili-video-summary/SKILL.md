@@ -14,6 +14,11 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 ## 首次使用配置（只在未配置时询问，确认后写入 config.json 保存）
 - 前置：先按「前置检查」用 `python scripts/setup.py` 生成 `config.json`（自动探测本机路径），再进行以下登录态询问。
 - 💡 **使用建议**：定位请**优先提供 BV 号**（精确可靠、直接命中）；**标题搜索存在不稳定性**——同标题系列多集、同 UP主、联合投稿合作者、机翻标题等场景，自动打分可能选中非目标结果；仅给标题时，skill 会搜索前 5 条并展示确认卡请你确认。
+- 🔧 **首次安装验证（可选）**：配置完成后，**询问用户**"是否用内置的两个 BV 号跑一次回归验证？"
+  - 用户同意 → 按「回归自检」跑：`BV1gJVY61EXG` 预期 `lines=0`（纯音乐过滤）、`BV1YXL36hEG5 --pid 1` 预期 `lines=102`（AI 字幕直取）；
+  - **双向互证**：两项必须同时成立——纯音乐 `lines=0`（证明「该过滤的过滤了」）+ 有字幕视频 `lines=102`（证明「该拿到的拿到了」）；若两个都是 0，可能是接口/cookies 全挂的**假通过**，需排查而非判定过滤成功；
+  - 两项均符 → 提示环境就绪；不符 → 按「回归自检」排查（cookies / 音乐过滤 / 字幕轨）；
+  - 用户不需要 → 跳过，直接进入使用。
 - **询问用户**：是否需要静默获取 B站登录态以便字幕直取？
   - 推荐：用浏览器扩展导出 **cookies.txt**（Netscape 格式，需含已登录 B站的 Cookie），
     放到 `<skill>/data/cookies.txt`（默认位置，或用户指定路径后写入 `config.json` 的 `cookies_file`）；
@@ -131,6 +136,24 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 | `chrome_cdp.py` | probe / open / subtitle（DOM逐行） / subtitle-json（JSON直取） / screenshots（9222） |
 | `cleanup.py` | 总结后删除指定 BV 的临时产物 |
 | `setup.py` | 环境检查 / 自动生成 config.json / 缺依赖询问后安装 |
+
+## 回归自检（改代码后快速验证主链路）
+
+用两个**已知结果**的视频各跑一次 `prepare`，确认字幕直取与音乐过滤未退化：
+
+| 检验点 | BV 号 | 预期 |
+|---|---|---|
+| 纯音乐过滤 | `BV1gJVY61EXG`（Solar5 MV） | `lines=0`、`text` 为空（音乐标记被过滤） |
+| AI 字幕直取 | `BV1YXL36hEG5 --pid 1`（李林880 P1） | `lines=102`、`text` 非空（字幕完整） |
+
+```bash
+python scripts/bili_api.py prepare --bvid BV1gJVY61EXG --cookies data/cookies.txt
+python scripts/bili_api.py prepare --bvid BV1YXL36hEG5 --pid 1 --cookies data/cookies.txt
+```
+
+- **双向互证**：两项必须同时成立（纯音乐=0 且 有字幕>0），否则可能是接口全挂的假通过；
+- 结果与预期不符 → 检查最近改动：`body_to_lines` 音乐过滤、字幕轨选择、cookies 链路；
+- 诊断开启：设 `BILI_LOG_LEVEL=DEBUG` 后日志走 **stderr**（重试/接口失败细节），**stdout 仍是纯 JSON**，Agent 解析不受影响。
 
 ## 常见问题
 - 搜索 `-412`：加 `--cookies cookies.txt`，仍失败走 Chrome。
