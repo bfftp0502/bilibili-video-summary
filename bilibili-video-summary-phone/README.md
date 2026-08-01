@@ -24,6 +24,7 @@ python scripts/bili_mini.py subtitle --bvid BVxxx [--cid 分P的cid] [--cookies 
 
 ## 限制
 
+- ⚠️ **尚未在真实手机 / Rikka 环境实测**：脚本已在桌面 Python 下测试通过（字幕直取稳定），但 Android 上的 Python 运行时、Rikka 集成、路径兼容性**未做全面验证**，如遇问题请反馈或自行调整；
 - 多数视频的 AI 字幕需登录态（cookies），未配置时部分视频无字幕；
 - 无 OCR / 视频下载，纯画面内容无法总结；
 - B站接口可能变动导致失效。

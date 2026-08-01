@@ -119,8 +119,7 @@ bilibili-video-summary/
 
 ## 鸣谢
 
-- 本项目由 **AI 编码助手（Codex 框架 + DeepSeek 模型）生成**，作者提供需求、方向与迭代反馈；
-- 重度依赖以下优秀的第三方开源项目，特此鸣谢：
+重度依赖以下优秀的第三方开源项目：
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) —— 视频下载与 cookies 提取
 - [RapidOCR](https://github.com/RapidAI/RapidOCR) —— 跳帧画面文字识别
