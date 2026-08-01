@@ -19,3 +19,6 @@ data/ocr-venv/
 # 其他
 .DS_Store
 Thumbs.db
+
+# 本机维护脚本（不提交）
+/check_privacy.py
