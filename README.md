@@ -6,9 +6,8 @@
 
 - **视频定位**：BV 号精确匹配；仅给标题时，搜索前 5 条结果，按「标题相似度 > 时长接近度 > UP主匹配 > 播放量」打分选出最符合的一条
 - **字幕直取（主手段，静默优先）**：
-  1. 先尝试匿名 API；
-  2. 拿不到再带登录态直取（cookies.txt 或从 Chrome 用户目录静默提取，**全程不打开浏览器**）；
-  3. 以上都不行才打开 Chrome（9222 调试端口页面上下文直取；或经 chrome 控制开启 AI 字幕，从页面资源里找到 aisubtitle CDN 地址后直接下载整份 JSON）。
+  1. `prepare` 一步素材包：加载登录态（cookies.txt 或 `--cookies-from-browser` 静默提取，**全程不打开浏览器**）→ 字幕接口直取整份 JSON（精确到秒）；
+  2. 拿不到才打开 Chrome（9222 调试端口页面上下文直取；或经 chrome 控制开启 AI 字幕，从页面资源里找到 aisubtitle CDN 地址后直接下载整份 JSON）。
 - **跳帧 OCR（附加手段 / 兜底）**：yt-dlp 或 playurl 直连下载 → ffmpeg 跳帧抽图 → RapidOCR 后台静默识别（自动剔除 UP主名、bilibili 水印等噪声）
 - **总结合成**：以字幕为主框架，OCR 文本补充画面信息；按用户选择的风格输出 Markdown（默认只在对话中输出，不写文件；保存需用户明确同意）
 - **轻量自校验**：总结生成后自动对照字幕/OCR 原文核验关键事实，防止编造。
@@ -48,7 +47,7 @@
 ### 3. 登录态要求（静默字幕直取的前提）
 
 - **推荐**：用浏览器扩展（如 Get cookies.txt LOCALLY）导出已登录 B站 的 **cookies.txt**（Netscape 格式），放到 `data/cookies.txt`；
-- **备选**：在 `config.json` 的 `chrome_user_data_dir` 填入已登录 B站 的 Chrome 用户目录；
+- **备选**：用 `--cookies-from-browser chrome[::<用户数据目录>]` 参数从已登录 B站 的 Chrome 静默提取（yt-dlp，不开浏览器）；
 - 两者都没有 → 自动降级为「打开 Chrome 兜底」，需要 Chrome 9222 调试端口，或已安装 ChatGPT 浏览器扩展（复用已登录账号，不开无痕窗口）。
 
 ### 4. 权限要求
@@ -86,7 +85,7 @@ bilibili-video-summary/
 ├── agents/openai.yaml       # UI 元数据
 ├── references/api.md        # B站 API / WBI 签名 / 字幕直取 / Chrome 调试参考
 ├── scripts/
-│   ├── bili_api.py          # 定位 / 搜索打分 / 字幕（含静默直取 subtitles-v2）
+│   ├── bili_api.py          # 定位 / 搜索打分 / 字幕（prepare 一步素材包：视频信息+分P+字幕）
 │   ├── chrome_cdp.py        # 9222 CDP：subtitle-json 直取 / 开字幕 / 跳帧截图
 │   ├── download_verify.py   # yt-dlp + playurl 直连下载 + 时长校验
 │   ├── extract_frames.py    # ffmpeg 跳帧抽图

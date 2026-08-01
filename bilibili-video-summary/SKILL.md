@@ -22,9 +22,9 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
 - **询问用户**：是否需要静默获取 B站登录态以便字幕直取？
   - 推荐：用浏览器扩展导出 **cookies.txt**（Netscape 格式，需含已登录 B站的 Cookie），
     放到 `<skill>/data/cookies.txt`（默认位置，或用户指定路径后写入 `config.json` 的 `cookies_file`）；
-  - 备选：提供已登录 B站的 Chrome 用户目录，写入 `config.json` 的 `chrome_user_data_dir`；
+  - 备选：提供已登录 B站的 Chrome 用户目录，用 `--cookies-from-browser chrome[::<用户数据目录>]` 静默提取（yt-dlp，不开浏览器）；
   - 都不需要 → 保持为空，后续字幕直取走匿名/开 Chrome 兜底。
-- 已配置（`cookies_file` 文件存在或 `chrome_user_data_dir` 非空）→ 不再询问，直接用。
+- 已配置（`cookies_file` 文件存在）→ 不再询问，直接用。
 - ⚠️ **删除本 skill 时**：`data/cookies.txt` 位于 skill 目录内，随目录删除而删除；
   若 `cookies_file` 指向 skill 外路径，删除 skill 不会删除该文件，请用户自行清理。
 

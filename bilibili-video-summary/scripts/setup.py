@@ -339,7 +339,7 @@ def main():
     print("ocr_python: %s" % cfg.get("ocr_python"))
     print("work_dir  : %s" % cfg.get("work_dir"))
     print("\n下一步：在 Codex 会话中说「总结这个视频 BV1xxxx」即可。")
-    print("如需静默字幕直取（推荐），按 README「使用要求 3」配置 data/cookies.txt 或 chrome_user_data_dir。")
+    print("如需静默字幕直取（推荐），按 README「使用要求 3」配置 data/cookies.txt，或用 --cookies-from-browser 静默提取 Chrome 登录态。")
 
     if (not py_ok) or missing_deps or not ffmpeg:
         sys.exit(1)
