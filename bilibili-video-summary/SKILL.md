@@ -44,6 +44,7 @@ description: 总结B站(bilibili.com)视频。当用户给出BV号或视频标�
   → 取搜索结果前 5 条，按 标题相似度>时长接近>UP主匹配>播放量 打分选最优，把 5 条和选中项展示给用户确认。
 - 搜索 API 被风控(-412)：改用 Chrome（见 Step 4 的 chrome 路径）在 B站搜索页取前 5 结果对比。
 - **联合投稿识别**：视频可能是多人联合投稿（主 UP主 + 合作者，如 后期/设计）。用户给的 UP主 名可能是**合作者**：`pick` 的 `--author` 只匹配搜索返回的主 UP主（搜索 API 不暴露合作者），未命中不代表视频不存在——用 `prepare`/`locate` 输出的 `staff` 字段校验合作者，或让用户从前 5 条确认。
+- **分数接近时让用户选**：`pick` 输出 `close_top=true`（最高分与第二名差 <20，或最高分 <60 表示标题匹配弱）时，**必须展示前 5 条让用户选择**，不得静默按 best 继续；分数悬殊时展示确认卡即可。
 - **同标题系列多集**：当搜索结果的标题高度相似 / 同一 UP主（如同一剧集系列）时，AI 应识别为「系列视频」，**展示集数清单让用户指定是哪一集**，不得只取打分最高的一条静默继续。
 - **多 P 检查**：定位后若视频为多 P（view API 的 `pages.length > 1`），**必须询问用户**：总结哪一 P（默认第一 P）还是全部/逐 P，确认后再进 Step 3；不得静默只取第一 P。
 - **一步素材包（prepare）**：单 P 或已确认 P 时，可直接 `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`，一次拿到 视频信息 + 分P列表 + 字幕全文（输出 JSON 含 `title/owner/pages/text/lines` 等）；`multi_p=true` 时先确认 P 再指定 `--pid`。

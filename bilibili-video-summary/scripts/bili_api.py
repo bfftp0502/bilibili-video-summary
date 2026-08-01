@@ -402,7 +402,11 @@ def main():
     elif args.cmd == "pick":
         vids = search_videos(args.keyword, args.top)
         best, scores = pick_best(vids, args.keyword, args.expect_duration, args.author)
-        out = {"best_index": best, "scores": scores, "best": vids[best], "results": vids}
+        sorted_scores = sorted(scores, reverse=True)
+        gap = (sorted_scores[0] - sorted_scores[1]) if len(sorted_scores) > 1 else 999.0
+        out = {"best_index": best, "scores": scores, "best": vids[best], "results": vids,
+               "close_top": bool(gap < 20.0 or sorted_scores[0] < 60.0),
+               "top_gap": round(gap, 2)}
     elif args.cmd == "prepare":
         # 一步素材包：视频信息 + 分P列表 + 字幕全文
         d = _get_json(f"{API}/x/web-interface/view", params={"bvid": args.bvid})
