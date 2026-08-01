@@ -36,8 +36,12 @@ DEFAULT_FFMPEG = _default_ffmpeg()
 
 
 def probe_duration(path, ffmpeg):
-    p = subprocess.run([ffmpeg, "-i", path], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
+    try:
+        p = subprocess.run([ffmpeg, "-i", path], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+    except OSError as e:
+        print("提示: ffmpeg 调用失败(%s)，请先运行 python scripts/setup.py 检查/安装" % e, file=sys.stderr)
+        return None
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", p.stderr)
     if not m:
         return None
@@ -70,7 +74,11 @@ def main():
     cmd = [args.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
            "-i", args.video, "-vf", f"fps=1/{interval}", "-q:v", "2",
            os.path.join(args.outdir, "frame_%04d.jpg")]
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as e:
+        print(json.dumps({"ok": False, "error": f"ffmpeg 调用失败: {e}（请先运行 python scripts/setup.py 检查/安装）"}, ensure_ascii=False))
+        return
     frames = sorted(f for f in os.listdir(args.outdir) if f.lower().endswith((".jpg", ".jpeg", ".png")))
     print(json.dumps({
         "ok": p.returncode == 0,

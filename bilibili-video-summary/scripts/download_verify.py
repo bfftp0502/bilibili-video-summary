@@ -43,8 +43,12 @@ DEFAULT_FFMPEG = _default_ffmpeg()
 
 
 def probe_duration(path, ffmpeg):
-    p = subprocess.run([ffmpeg, "-i", path], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
+    try:
+        p = subprocess.run([ffmpeg, "-i", path], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+    except OSError as e:
+        print("提示: ffmpeg 调用失败(%s)，请先运行 python scripts/setup.py 检查/安装" % e, file=sys.stderr)
+        return None
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", p.stderr)
     if not m:
         return None
@@ -54,6 +58,7 @@ def probe_duration(path, ffmpeg):
 
 def download(bvid, outdir, cookies_from, ffmpeg):
     os.makedirs(outdir, exist_ok=True)
+    t0 = time.time()  # 任务开始时间，兜底找文件时只认本次新产生的
     url = f"https://www.bilibili.com/video/{bvid}"
     opts = {
         "outtmpl": os.path.join(outdir, "%(title).60s.%(ext)s"),
@@ -78,10 +83,11 @@ def download(bvid, outdir, cookies_from, ffmpeg):
         info = ydl.extract_info(url, download=True)
         path = ydl.prepare_filename(info)
         if not os.path.isfile(path):
-            # 可能被合并成 mp4 等，找目录里最新文件兜底
+            # 可能被合并成 mp4 等，找目录里最新文件兜底；只接受本次任务新产生的（mtime>=t0），避免误用上次残留
             cands = sorted(
                 (os.path.join(outdir, f) for f in os.listdir(outdir)),
                 key=os.path.getmtime, reverse=True)
+            cands = [c for c in cands if os.path.getmtime(c) >= t0]
             path = cands[0] if cands else None
         if not path:
             return {"ok": False, "error": "下载后找不到文件"}

@@ -228,6 +228,8 @@ def _parse_duration(d):
 
 def pick_best(videos, keyword, expect_duration=None, author=None):
     """对搜索结果打分：标题相似度 > 时长接近 > UP主匹配 > 播放量。"""
+    if not videos:
+        return 0, []
     from difflib import SequenceMatcher
 
     def norm(s):
@@ -254,7 +256,14 @@ def pick_best(videos, keyword, expect_duration=None, author=None):
                     _p = float(play)
                 else:
                     s = str(play).strip()
-                    _p = float(s[:-1]) * (10000 if s.endswith("万") else 100000000 if s.endswith("亿") else 1) if s else 0.0
+                    if s.endswith("万"):
+                        _p = float(s[:-1]) * 10000
+                    elif s.endswith("亿"):
+                        _p = float(s[:-1]) * 100000000
+                    elif s:
+                        _p = float(s)
+                    else:
+                        _p = 0.0
             except (ValueError, TypeError):
                 _p = 0.0
             if _p > 0:
@@ -401,12 +410,17 @@ def main():
         out = {"keyword": args.keyword, "results": search_videos(args.keyword, args.top)}
     elif args.cmd == "pick":
         vids = search_videos(args.keyword, args.top)
-        best, scores = pick_best(vids, args.keyword, args.expect_duration, args.author)
-        sorted_scores = sorted(scores, reverse=True)
-        gap = (sorted_scores[0] - sorted_scores[1]) if len(sorted_scores) > 1 else 999.0
-        out = {"best_index": best, "scores": scores, "best": vids[best], "results": vids,
-               "close_top": bool(gap < 20.0 or sorted_scores[0] < 60.0),
-               "top_gap": round(gap, 2)}
+        if not vids:
+            out = {"best_index": -1, "scores": [], "best": None, "results": [],
+                   "close_top": True, "top_gap": None,
+                   "note": "搜索结果为空（关键词过冷门或被风控），请换关键词或改用 BV 号"}
+        else:
+            best, scores = pick_best(vids, args.keyword, args.expect_duration, args.author)
+            sorted_scores = sorted(scores, reverse=True)
+            gap = (sorted_scores[0] - sorted_scores[1]) if len(sorted_scores) > 1 else 999.0
+            out = {"best_index": best, "scores": scores, "best": vids[best], "results": vids,
+                   "close_top": bool(gap < 20.0 or sorted_scores[0] < 60.0),
+                   "top_gap": round(gap, 2)}
     elif args.cmd == "prepare":
         # 一步素材包：视频信息 + 分P列表 + 字幕全文
         d = _get_json(f"{API}/x/web-interface/view", params={"bvid": args.bvid})
