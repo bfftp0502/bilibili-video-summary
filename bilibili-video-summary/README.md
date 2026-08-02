@@ -86,6 +86,7 @@
 bilibili-video-summary/
 ├── SKILL.md                 # 工作流主文档（Codex 读取）
 ├── agents/openai.yaml       # UI 元数据
+├── references/workflow.md   # 完整工作流（SKILL.md 的详细执行版）
 ├── references/api.md        # B站 API / WBI 签名 / 字幕直取 / Chrome 调试参考
 ├── scripts/
 │   ├── bili_api.py          # 定位 / 搜索打分 / 字幕（prepare 一步素材包：视频信息+分P+字幕）
