@@ -222,7 +222,23 @@ def main():
     ap.add_argument("--yes", action="store_true", help="配合 --install-missing：跳过逐项确认")
     ap.add_argument("--force", action="store_true", help="重新探测并覆盖 config.json 中的占位值")
     ap.add_argument("--check-cookies", action="store_true", help="检查 data/cookies.txt 登录态是否有效（SESSDATA 过期检测）")
+    ap.add_argument("--quick", action="store_true",
+                    help="快速检查：config.json 存在且关键路径有效即通过（不重新探测，供每次总结前调用）")
     args = ap.parse_args()
+
+    if args.quick:
+        # 快速路径：只验证 config.json 可解析且关键路径有效，不做任何探测/安装。
+        # 用于每次总结前的环境门卫；不满足则落回下方完整检查。
+        cfg = None
+        if os.path.isfile(CONFIG):
+            try:
+                cfg = json.load(open(CONFIG, encoding="utf-8-sig"))
+            except Exception:
+                cfg = None
+        if cfg and all(is_valid_path(cfg.get(k)) for k in ("ffmpeg", "yt_dlp", "ocr_python")):
+            print("OK: config.json 存在且关键路径有效")
+            sys.exit(0)
+        print("config.json 缺失或关键路径无效，转完整检查")
 
     print("===== bilibili-video-summary 环境检查 =====")
     print("skill 目录: %s" % SKILL_DIR)

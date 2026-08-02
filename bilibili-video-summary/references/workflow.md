@@ -10,6 +10,12 @@
 字幕不可得或用户要求附加时，用**跳帧OCR**（API下载→抽帧 或 网页截帧）补充画面信息。
 最终按用户选择的总结语义生成 Markdown 总结（默认仅输出到对话，是否保存文件必须询问用户）。
 
+**快速路径（性能优化）**：用户给出 **BV 号 + 明确总结意图 + 单 P** 时，直接
+`python scripts/bili_api.py prepare --bvid BVxxx --segments` 一步拿全素材（stdout 含
+`title/owner/pages/pubdate_str/text/segments/lines`，segments 为带 from/to 的字幕行），
+**不落盘、不单独 locate、不读文件、不转日期、不 cleanup**——一次命令即可开始总结合成。
+标准路径（标题搜索 / 多 P / OCR / Chrome）仍按下方完整流程。
+
 ## 首次使用配置（只在未配置时询问，确认后写入 config.json 保存）
 
 - 前置：先按「前置检查」用 `python scripts/setup.py` 生成 `config.json`（自动探测本机路径），再进行以下登录态询问。
@@ -30,9 +36,9 @@
 
 ## 前置检查（每次开始前）
 
-1. 若 `scripts/config.json` 不存在 → 运行 `python scripts/setup.py` 自动生成（从 `config.example.json` 复制并探测本机 ffmpeg / yt-dlp / OCR / work_dir 路径；纯检查，不安装任何东西）。
-2. 运行 `python scripts/setup.py` 检查依赖；**依赖缺失时先询问用户是否需要安装**，用户同意后运行 `python scripts/setup.py --install-missing --yes` 自动安装（pip 依赖 / ffmpeg / RapidOCR venv），装完自动写回 `config.json`。
-3. `python scripts/chrome_cdp.py probe`（或直接请求 `http://127.0.0.1:9222/json/version`）探测 Chrome 9222 是否可用。
+1. **快速门卫**：运行 `python scripts/setup.py --quick` —— config.json 存在且关键路径有效即打印 OK（约 1 秒），**每次总结前用它**，避免完整检查的启动开销。
+2. 快速门卫失败（无 config.json / 路径无效 / 依赖缺失）→ 运行 `python scripts/setup.py` 自动生成或检查；**依赖缺失时先询问用户是否需要安装**，用户同意后运行 `python scripts/setup.py --install-missing --yes` 自动安装（pip 依赖 / ffmpeg / RapidOCR venv），装完自动写回 `config.json`。
+3. `python scripts/chrome_cdp.py probe`（或直接请求 `http://127.0.0.1:9222/json/version`）探测 Chrome 9222 是否可用——**仅标准路径需要**（走 Chrome 兜底 / 网页截帧时）。
 4. `work_dir` 可写性：受限环境（沙箱）若 `config.json` 的 `work_dir` 不可写（报 Permission denied / 无法创建目录）→ 先确认当前会话可写目录（如 `%USERPROFILE%\Documents\Codex\...`），用 `--out` / `--work-dir` 临时覆盖，不要用失败试错。
 
 ## 工作流
@@ -55,11 +61,17 @@
 - **分数接近时让用户选**：`pick` 输出 `close_top=true`（最高分与第二名差 <20，或最高分 <60 表示标题匹配弱）时，**必须展示前 5 条让用户选择**，不得静默按 best 继续；分数悬殊时展示确认卡即可。
 - **同标题系列多集**：当搜索结果的标题高度相似 / 同一 UP主（如同一剧集系列）时，AI 应识别为「系列视频」，**展示集数清单让用户指定是哪一集**，不得只取打分最高的一条静默继续。
 - **多 P 检查**：定位后若视频为多 P（view API 的 `pages.length > 1`），**必须询问用户**：总结哪一 P（默认第一 P）还是全部/逐 P，确认后再进 Step 3；不得静默只取第一 P。
-- **一步素材包（prepare）**：单 P 或已确认 P 时，可直接 `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`，一次拿到 视频信息 + 分P列表 + 字幕全文（输出 JSON 含 `title/owner/staff/pages/text/lines` 等）；`multi_p=true` 时先确认 P 再指定 `--pid`。
+- **一步素材包（prepare，快速路径的核心）**：单 P 或已确认 P 时，直接
+  `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] [--segments]`
+  ——一次拿到 视频信息 + 分P列表 + 字幕全文（输出 JSON 含 `title/owner/staff/pages/text/lines/pubdate_str` 等）；
+  - 加 `--segments`：stdout 额外输出带 from/to 的字幕行 `segments`，**不落盘**（快速路径用，省掉读文件/转日期/清理）；
+  - 不加 `--segments` 时若需留档可加 `--out <json> --text <txt>` 落盘（标准路径 / 需保留素材时）；
+  - `--cookies` 省略时自动用 `<skill>/data/cookies.txt`；`multi_p=true` 时先确认 P 再指定 `--pid`。
 
 ### Step 3 询问总结方式与抽取手段
 
-- 展示确认卡后询问：
+- **快速路径（BV号 + 明确总结意图 + 单 P）**：**跳过本步**，直接按默认（要点式 + 仅字幕直取）进 Step 4；仅输出前说明保存询问。
+- 标准路径展示确认卡后询问：
   1. 是否总结？总结方法（要点式/时间线/详细笔记/观点提取），默认要点式；
   2. **抽取手段**：字幕直取是默认主手段；询问是否需要附加手段——
      - **仅字幕直取**（默认，快且全）
@@ -72,12 +84,11 @@
 **顺序**：静默（匿名 → cookies.txt → Chrome profile 静默提取）→ 仍无才开 Chrome。
 
 1. **静默阶段（全程不开浏览器）——一步素材包 prepare**：
-   `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] \
-      --out <work_dir>/subtitle_full.json --text <work_dir>/subtitle_text.txt`
-   - 输出 JSON 含 `title/owner/pages/multi_p/pid/text/lines/source` 等（定位信息+字幕一次拿全）；
+   `python scripts/bili_api.py prepare --bvid BVxxx [--pid N] [--cookies cookies.txt] [--segments]`
+   - 输出 JSON 含 `title/owner/pages/multi_p/pid/text/lines/source/pubdate_str` 等（定位信息+字幕一次拿全）；
    - 字幕链路：加载 cookies（`--cookies` 或默认 `<skill>/data/cookies.txt`）→ 字幕接口 player_api（wbi 签名）→ 空则 v2 兜底（`x/v2/subtitle/web/view`）→ 直下完整 JSON；仅显式传 `--cookies-from-browser` 时才做 Chrome profile 静默提取（yt-dlp，不开浏览器）；
    - `--cookies` 省略时自动用 `<skill>/data/cookies.txt`（配置见"首次使用配置"的 `cookies_file`）；
-   - 字幕全文读取：输出 JSON 含 `text` 字段；UTF-8 终端（VSCode 终端 / PS7）可直接读；**Windows PowerShell 5.1（GBK 控制台）捕获 stdout 会乱码** → 改读 `--text` 文件（`Get-Content <file> -Encoding UTF8`，文件本身为 UTF-8，可靠）。
+   - **字幕全文读取（快速路径）**：加 `--segments` 后 stdout JSON 自带 `segments`（带 from/to 的行），**无需落盘/读文件**；bili_api.py 已对 stdout 做 UTF-8 reconfigure，捕获即用。需要留档时才加 `--out/--text` 落盘（读文件用 `Get-Content <file> -Encoding UTF8`）。
    - 成功 → 完整字幕 JSON（精确到秒）→ **字幕主框架**。
       - 用户选"仅字幕直取" → 直接 Step 6；
       - 用户选"字幕直取 + OCR补充" → 继续 Step 5 做 OCR 补充。
@@ -123,10 +134,11 @@
 - **时间戳格式**：总结中的时间引用统一用 `分:秒`（不足 1 小时，如 `2:04-2:11`）或 `时:分:秒`（≥1 小时，如 `1:02:11`）；**不输出原始秒数**（如 124.93）。字幕 JSON 的 from/to 为秒，输出前换算。
 - **轻量自校验（生成后必做，防幻觉）**：把总结中的关键事实句（时间线、数字、结论、引用）对照已到手的字幕/OCR 文本逐条核验：有依据的保留（可附时间戳）；无依据或与原文冲突的修正/删除，不得编造；全部核验完再输出最终版。若用户赶时间可跳过，但需说明「未做自校验」。
   - 字幕识别错误的修正措辞统一用「B站 AI 字幕识别误差」（字幕本身是 B站 语音识别产物）；**不得写成「ASR 误识别」**——本 skill 无 ASR 模块。
-- **清理与输出顺序**：总结文本生成并自校验完成后，**先执行 Step 7 清理临时文件，再向用户输出最终 Markdown**（含 Step 3 的保存询问）。
+- **清理与输出顺序**：总结文本生成并自校验完成后——**有落盘**（--out/--text/OCR/下载）先执行 Step 7 清理，再输出最终 Markdown；**无落盘**（--segments 一步流）直接输出，无需清理。
 
 ### Step 7 清理临时文件（输出最终总结前必做）
 
+- **仅当本流程有落盘时执行**（快速路径 --segments 不落盘 → 跳过本步）。
 - 总结文本已生成并自校验完成后、**向用户输出最终总结之前**，执行 `python scripts/cleanup.py --bvid BVxxx`，
   删除 `<work_dir>/BVxxx` 下的下载视频、帧图、OCR/字幕中间结果，避免磁盘占用。
 - 脚本仅删除 work_dir 的直接子目录并校验路径；若用户稍后要用其他总结方法重跑，
@@ -137,7 +149,7 @@
 
 | 脚本 | 作用 |
 |---|---|
-| `bili_api.py` | locate / search / pick / **prepare（一步素材包：视频信息+分P列表+字幕）** |
+| `bili_api.py` | locate / search / pick / **prepare（一步素材包：视频信息+分P列表+字幕，`--segments` 输出时间戳行不落盘）** |
 | `download_verify.py` | yt-dlp 下载 + 时长校验 |
 | `extract_frames.py` | ffmpeg 跳帧抽图 |
 | `ocr_frames.py` | 调 venv 静默 OCR + 聚合文本（`venv_ocr_worker.py` 为其 worker） |
@@ -155,8 +167,8 @@
 | AI 字幕直取 | `BV1YXL36hEG5 --pid 1`（李林880 P1） | `lines=102`、`text` 非空（字幕完整） |
 
 ```bash
-python scripts/bili_api.py prepare --bvid BV1gJVY61EXG --cookies data/cookies.txt
-python scripts/bili_api.py prepare --bvid BV1YXL36hEG5 --pid 1 --cookies data/cookies.txt
+python scripts/bili_api.py prepare --bvid BV1gJVY61EXG --cookies data/cookies.txt --segments
+python scripts/bili_api.py prepare --bvid BV1YXL36hEG5 --pid 1 --cookies data/cookies.txt --segments
 ```
 
 - **双向互证**：两项必须同时成立（纯音乐=0 且 有字幕>0），否则可能是接口全挂的假通过；

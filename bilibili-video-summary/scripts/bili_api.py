@@ -12,6 +12,7 @@
 Netscape 格式 cookies.txt；被风控时由上层改用 Chrome 兜底。
 """
 import argparse
+import datetime
 import hashlib
 import json
 import logging
@@ -398,6 +399,8 @@ def main():
     p.add_argument("--save-cookies", help="把提取的登录态另存为 Netscape cookies.txt")
     p.add_argument("--out", help="保存字幕 JSON 路径（含 body 时间戳）")
     p.add_argument("--text", help="保存字幕纯文本路径（[from-to] 前缀）")
+    p.add_argument("--segments", action="store_true",
+                   help="stdout JSON 额外输出带时间戳的字幕行 segments（不落盘，供一步总结）")
 
     args = ap.parse_args()
     if args.cookies:
@@ -443,7 +446,10 @@ def main():
             "owner": v["owner"]["name"],
             "staff": [{"name": s.get("name"), "title": s.get("title")} for s in (v.get("staff") or [])],
             "desc": (v.get("desc") or "")[:300],
-            "pubdate": v.get("pubdate"), "play": (v.get("stat") or {}).get("view"),
+            "pubdate": v.get("pubdate"),
+            "pubdate_str": (datetime.datetime.fromtimestamp(v["pubdate"]).strftime("%Y-%m-%d %H:%M:%S")
+                            if v.get("pubdate") else None),
+            "play": (v.get("stat") or {}).get("view"),
             "page_count": v.get("videos"), "multi_p": len(pages) > 1,
             "pid": sel["page"], "pid_title": sel["title"], "pid_duration": sel["duration"],
             "pages": pages,
@@ -495,6 +501,8 @@ def main():
                 lines = body_to_lines(body)
                 out["lines"] = len(lines)
                 out["text"] = "\n".join(x["content"] for x in lines)
+                if args.segments:
+                    out["segments"] = lines
                 if args.out:
                     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
                     with open(args.out, "w", encoding="utf-8") as f:
